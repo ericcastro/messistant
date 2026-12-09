@@ -62,7 +62,7 @@ and voice-note duration. The retention window is configurable.
 
 ## Requirements
 
-- Node.js 22 or newer
+- Node.js 22.12.0 or newer
 - A machine that can run continuously
 - A WhatsApp account capable of linking a WhatsApp Web device
 - An OpenAI API key for AI-backed assists
