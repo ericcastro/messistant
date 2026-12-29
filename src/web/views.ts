@@ -1,3 +1,4 @@
+import { interjectionPrefix } from "../capabilities/interjections.js";
 import type {
   AccessGroup,
   AuthenticatedSession,
@@ -81,8 +82,8 @@ function layout(input: {
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="color-scheme" content="dark">
     <title>${escapeHtml(input.title)} · messistant</title>
-    <link rel="stylesheet" href="/assets/app.css">
-    <script src="/assets/app.js" defer></script>
+    <link rel="stylesheet" href="/assets/app.css?v=stickers">
+    <script src="/assets/app.js?v=stickers" defer></script>
   </head>
   <body>
     ${navigation}
@@ -294,7 +295,37 @@ export function renderDashboard(input: {
 
 function capabilitySettings(
   capability: CapabilityView,
+  stickerNames: string[],
 ): string {
+  if (capability.definition.id === "interjections") {
+    const { replyPrefix, rules } = capability.configuration.settings;
+    return `
+      <div class="field-grid capability-settings">
+        <label class="full-width">
+          Reply prefix
+          <input name="replyPrefix" value="${escapeHtml(replyPrefix || interjectionPrefix)}">
+        </label>
+        <label class="full-width">
+          Keywords and replies
+          <textarea name="rules" rows="6" placeholder="dance = 🕺 | 💃 | sticker:party">${escapeHtml(rules ?? "")}</textarea>
+          <small>One rule per line, e.g. <code>dance = 🕺 | 💃</code>. The first matching word or phrase wins, ignoring case. Replies rotate in order per chat.</small>
+        </label>
+        <fieldset class="full-width">
+          <legend>Saved stickers</legend>
+          ${stickerNames.length ? `
+            <small>Place the cursor on a rule, then choose a sticker to add it to the rotation.</small>
+            <div class="sticker-picker">
+              ${stickerNames.map(name => `
+                <button type="button" class="sticker-choice" data-sticker="${escapeHtml(name)}"
+                  aria-label="Add sticker ${escapeHtml(name)}" title="${escapeHtml(name)}">
+                  <img src="/api/stickers/${encodeURIComponent(name)}" alt="" loading="lazy" width="80" height="80">
+                  <span>${escapeHtml(name)}</span>
+                </button>`).join("")}
+            </div>` : `<small>No stickers saved for this account yet.</small>`}
+          <small>With this assist enabled, send a sticker to yourself and reply with <code>!sticker party</code>. Refresh to see it here. Delete it with <code>!unsticker party</code>. Missing stickers are skipped. The prefix arrives in a separate message before the sticker.</small>
+        </fieldset>
+      </div>`;
+  }
   if (capability.definition.id !== "voice-transcription") {
     return "";
   }
@@ -378,6 +409,7 @@ function assistGuide(definition: CapabilityDefaults): string {
 export function renderCapabilities(input: {
   session: AuthenticatedSession;
   capabilities: CapabilityView[];
+  stickerNames: string[];
   groups: AccessGroup[];
   chats: KnownChat[];
   flash?: string | undefined;
@@ -451,7 +483,12 @@ export function renderCapabilities(input: {
                 ${voiceTranscription ? "Automatic transcription policy" : "Access policy"}
                 <select name="accessMode">
                   ${
-                    voiceTranscription
+                    definition.id === "interjections"
+                      ? `
+                        <option value="disabled"${selected(configuration.accessMode === "disabled")}>Disabled</option>
+                        <option value="allowlist"${selected(configuration.accessMode === "allowlist")}>Allowlist only</option>
+                        <option value="everyone"${selected(configuration.accessMode === "everyone")}>All direct and group chats</option>`
+                      : voiceTranscription
                       ? `
                         <option value="disabled"${selected(configuration.accessMode === "disabled")}>Disabled</option>
                         <option value="self_chat_only"${selected(configuration.accessMode === "self_chat_only")}>Self-chat only</option>
@@ -509,7 +546,7 @@ export function renderCapabilities(input: {
               </label>
             </div>
 
-            ${capabilitySettings({ definition, configuration })}
+            ${capabilitySettings({ definition, configuration }, input.stickerNames)}
 
             <div class="form-footer">
               <span class="fine-print">${

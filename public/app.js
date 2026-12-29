@@ -166,3 +166,25 @@ if (capabilityTabs) {
     });
   });
 }
+
+for (const choice of document.querySelectorAll("[data-sticker]")) {
+  choice.addEventListener("click", () => {
+    const rules = choice.form.elements.namedItem("rules");
+    const { value, selectionStart } = rules;
+    const start = value.slice(0, selectionStart).lastIndexOf("\n") + 1;
+    const next = value.indexOf("\n", selectionStart);
+    const end = next === -1 ? value.length : next;
+    const line = value.slice(start, end).trimEnd();
+    const separator = !line.includes("=") ? " = " : /[=|]$/.test(line) ? " " : " | ";
+    rules.setRangeText(
+      separator + "sticker:" + choice.dataset.sticker,
+      start + line.length,
+      end,
+      "end",
+    );
+    // On a fresh line leave the caret where the keyword belongs.
+    if (!line.split("=", 1)[0].trim()) rules.setSelectionRange(start, start);
+    rules.focus();
+    rules.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+}

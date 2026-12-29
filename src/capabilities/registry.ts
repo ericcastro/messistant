@@ -1,3 +1,4 @@
+import { interjectionsCapability } from "./interjections.js";
 import { conjugateCapability } from "./conjugate.js";
 import { explainCapability } from "./explain.js";
 import { statsCapability } from "./stats.js";
@@ -9,5 +10,6 @@ export const capabilities: Capability[] = [
   conjugateCapability,
   voiceTranscriptionCapability,
   statsCapability,
+  interjectionsCapability,
 ];
 

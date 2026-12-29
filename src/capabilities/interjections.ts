@@ -1,0 +1,164 @@
+import whatsappWeb from "whatsapp-web.js";
+import { downloadMessageMedia } from "../whatsapp/media.js";
+import { selectQuotedMessage } from "../whatsapp/quote.js";
+import type { NormalizedMessageEvent } from "../whatsapp/types.js";
+import { isCapabilityAuthorized } from "./access.js";
+import type { Capability, CapabilityContext } from "./types.js";
+
+export const interjectionPrefix = "🗯️ Messistant Interjection:";
+const stickerName = /^[a-z0-9_-]{1,48}$/i;
+const command = /^!(sticker|unsticker)(?:\s+(.+))?$/i;
+
+export function parseRules(source: string) {
+  const rules = new Map<string, string[]>();
+  for (const [index, line] of source.split("\n").entries()) {
+    if (!line.trim()) continue;
+    const separator = line.indexOf("=");
+    const keyword = line.slice(0, separator).trim().normalize().toLowerCase();
+    const replies = line
+      .slice(separator + 1)
+      .split("|")
+      .map((s) => s.trim());
+    if (
+      separator < 1 ||
+      !keyword ||
+      keyword.length > 128 ||
+      replies.some(
+        (r) => !r || (/^sticker:/i.test(r) && !stickerName.test(r.slice(8))),
+      )
+    ) {
+      throw new Error(
+        `Line ${
+          index + 1
+        } needs a keyword (up to 128 characters) and replies, e.g. dance = 🕺 | 💃 | sticker:party`,
+      );
+    }
+    if (rules.has(keyword))
+      throw new Error(
+        `Duplicate keyword on line ${index + 1}. Combine replies with |.`,
+      );
+    rules.set(keyword, replies);
+  }
+  return rules;
+}
+
+async function manageSticker(
+  event: NormalizedMessageEvent,
+  { database }: CapabilityContext,
+) {
+  const match = command.exec(event.body.trim());
+  const name = match?.[2]?.toLowerCase();
+  if (!name || !stickerName.test(name)) {
+    await event.raw.reply(
+      "Use a name with 1–48 letters (a-z), digits, underscores or hyphens.",
+    );
+    return;
+  }
+  if (match?.[1]?.toLowerCase() === "unsticker") {
+    const deleted = database.deleteSticker(event.accountId, name);
+    await event.raw.reply(
+      deleted ? `Removed sticker:${name}.` : "Sticker not found.",
+    );
+    return;
+  }
+  const quoted = await selectQuotedMessage(event);
+  if (quoted?.type !== "sticker") {
+    await event.raw.reply("Reply directly to a sticker with !sticker name.");
+    return;
+  }
+  const media = await downloadMessageMedia(quoted);
+  if (!media || media.mimetype !== "image/webp") {
+    await event.raw.reply(
+      "Couldn't download that sticker. Send it again and retry.",
+    );
+    return;
+  }
+  database.saveSticker(
+    event.accountId,
+    name,
+    Buffer.from(media.data, "base64"),
+  );
+  await event.raw.reply(`Saved sticker:${name} for Interjections.`);
+}
+
+export const interjectionsCapability: Capability = {
+  defaults: {
+    id: "interjections",
+    name: "Interjections",
+    description:
+      "Reply automatically to incoming words or phrases in direct and group chats.",
+    triggerLabel: "🗯️ Keywords",
+    enabled: false,
+    accessMode: "allowlist",
+    groupIds: [],
+    directChatIds: [],
+    settings: { replyPrefix: interjectionPrefix, rules: "" },
+  },
+  matches(event) {
+    if (!event.accountId || event.messageType !== "chat") return false;
+    if (event.fromMe)
+      return event.chatType === "self" && command.test(event.body.trim());
+    return (
+      (event.chatType === "direct" || event.chatType === "group") &&
+      !event.chatId.endsWith("@newsletter") &&
+      !event.body.trimStart().startsWith("!")
+    );
+  },
+  authorize(event, config, database) {
+    if (event.fromMe)
+      return (
+        config.enabled &&
+        config.accessMode !== "disabled" &&
+        event.chatType === "self"
+      );
+    return isCapabilityAuthorized(config, event, database);
+  },
+  async execute(event, context) {
+    if (event.fromMe) return manageSticker(event, context);
+    const {
+      database,
+      configuration: { settings },
+    } = context;
+    const { accountId, chatId, raw } = event;
+    const prefix = String(settings.replyPrefix || interjectionPrefix);
+    const body = event.body.normalize().toLowerCase();
+    if (body.startsWith(prefix.normalize().toLowerCase() + " ")) return;
+    for (const [keyword, replies] of parseRules(String(settings.rules ?? ""))) {
+      const literal = keyword.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      const word = new RegExp(
+        `(?<![\\p{L}\\p{M}\\p{N}_])${literal}(?![\\p{L}\\p{M}\\p{N}_])`,
+        "u",
+      );
+      if (!word.test(body)) continue;
+
+      const start = database.interjectionPosition(accountId, chatId, keyword);
+      for (let offset = 0; offset < replies.length; offset++) {
+        const index = (start + offset) % replies.length;
+        const reply = replies[index]!;
+        if (/^sticker:/i.test(reply)) {
+          const webp = database.getSticker(
+            accountId,
+            reply.slice(8).toLowerCase(),
+          );
+          if (!webp) continue;
+          const media = new whatsappWeb.MessageMedia(
+            "image/webp",
+            webp.toString("base64"),
+          );
+          await raw.reply(prefix);
+          await raw.reply(media, chatId, { sendMediaAsSticker: true });
+        } else {
+          await raw.reply(`${prefix} ${reply}`);
+        }
+        database.setInterjectionPosition(
+          accountId,
+          chatId,
+          keyword,
+          (index + 1) % replies.length,
+        );
+        return;
+      }
+      return;
+    }
+  },
+};

@@ -141,6 +141,21 @@ export class MessistantDatabase {
         updated_at INTEGER NOT NULL
       );
 
+      CREATE TABLE IF NOT EXISTS stickers (
+        account_id TEXT NOT NULL,
+        name TEXT NOT NULL,
+        webp BLOB NOT NULL,
+        PRIMARY KEY (account_id, name)
+      );
+
+      CREATE TABLE IF NOT EXISTS interjection_positions (
+        account_id TEXT NOT NULL,
+        chat_id TEXT NOT NULL,
+        keyword TEXT NOT NULL,
+        position INTEGER NOT NULL,
+        PRIMARY KEY (account_id, chat_id, keyword)
+      );
+
       CREATE TABLE IF NOT EXISTS message_events (
         message_id TEXT NOT NULL PRIMARY KEY,
         occurred_at INTEGER NOT NULL,
@@ -443,6 +458,56 @@ export class MessistantDatabase {
         Date.now(),
         configuration.id,
       );
+  }
+
+  saveSticker(account: string, name: string, webp: Buffer): void {
+    this.#database
+      .prepare("INSERT OR REPLACE INTO stickers VALUES (?, ?, ?)")
+      .run(account, name, webp);
+  }
+
+  deleteSticker(account: string, name: string): boolean {
+    return (
+      this.#database
+        .prepare("DELETE FROM stickers WHERE account_id = ? AND name = ?")
+        .run(account, name).changes > 0
+    );
+  }
+
+  stickerNames(account: string): string[] {
+    return this.#database
+      .prepare("SELECT name FROM stickers WHERE account_id = ? ORDER BY name")
+      .pluck()
+      .all(account) as string[];
+  }
+
+  getSticker(account: string, name: string): Buffer | undefined {
+    return this.#database
+      .prepare("SELECT webp FROM stickers WHERE account_id = ? AND name = ?")
+      .pluck()
+      .get(account, name) as Buffer | undefined;
+  }
+
+  interjectionPosition(account: string, chat: string, keyword: string): number {
+    const row = this.#database
+      .prepare(
+        "SELECT position FROM interjection_positions WHERE account_id = ? AND chat_id = ? AND keyword = ?",
+      )
+      .get(account, chat, keyword) as { position: number } | undefined;
+    return row?.position ?? 0;
+  }
+
+  setInterjectionPosition(
+    account: string,
+    chat: string,
+    keyword: string,
+    position: number,
+  ): void {
+    this.#database
+      .prepare(
+        "INSERT OR REPLACE INTO interjection_positions VALUES (?, ?, ?, ?)",
+      )
+      .run(account, chat, keyword, position);
   }
 
   listAccessGroups(): AccessGroup[] {

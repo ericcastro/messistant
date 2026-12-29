@@ -1,3 +1,4 @@
+import { interjectionsCapability } from "../src/capabilities/interjections.js";
 import pino from "pino";
 import { describe, expect, it, vi } from "vitest";
 import type { Message } from "whatsapp-web.js";
@@ -426,5 +427,117 @@ describe("message processing regressions", () => {
       ),
     ).toBe(false);
     cleanup();
+  });
+});
+
+describe("Interjections", () => {
+  function setup() {
+    const { database, cleanup } = temporaryDatabase();
+    const dispatcher = new CapabilityDispatcher(
+      [interjectionsCapability],
+      database,
+      {
+        getGlobal: () => ({ retentionDays: 30 }),
+      } as unknown as SettingsService,
+      {} as OpenAiService,
+      pino({ level: "silent" }),
+    );
+    const reply = vi.fn();
+    let id = 0;
+    const send = (
+      body: string,
+      overrides: Partial<NormalizedMessageEvent> = {},
+    ) =>
+      dispatcher.handle(
+        event({
+          id: String(++id),
+          body,
+          chatType: "group",
+          chatId: "a@g.us",
+          fromMe: false,
+          direction: "incoming",
+          raw: fakeMessage({ reply }),
+          ...overrides,
+        }),
+      );
+    const enable = (rules: string, replyPrefix?: string) =>
+      database.updateCapability({
+        ...interjectionsCapability.defaults,
+        enabled: true,
+        directChatIds: ["a@g.us", "b@c.us"],
+        settings: { rules, replyPrefix },
+      });
+    return { database, cleanup, reply, send, enable };
+  }
+
+  it("limits replies to incoming allowed messages and rotates per chat and keyword", async () => {
+    const { cleanup, reply, send, enable } = setup();
+    try {
+      await send("dance");
+      enable("dance = 🕺 | 💃\nsí señor = hola");
+      await send("dancer");
+      await send("dance", { fromMe: true });
+      await send("dance", { chatId: "other@g.us" });
+      await send("dance", { chatType: "status" });
+      await send("!conj dance");
+      await send("🗯️ Messistant Interjection: dance");
+      expect(reply).not.toHaveBeenCalled();
+      await Promise.all([send("Let's DANCE! sí señor"), send("dance")]);
+      await send("dance", { chatId: "b@c.us", chatType: "direct" });
+      await send("¡SÍ SEÑOR!");
+      await send("dance");
+      expect(reply.mock.calls).toEqual(
+        ["🕺", "💃", "🕺", "hola", "🕺"].map((text) => [
+          `🗯️ Messistant Interjection: ${text}`,
+        ]),
+      );
+    } finally {
+      cleanup();
+    }
+  });
+
+  it("imports only self-chat stickers, sends the prefix first and skips removed stickers", async () => {
+    const { database, cleanup, reply, send, enable } = setup();
+    try {
+      enable("dance = sticker:party | yay", "Hey!");
+      const downloadMedia = vi.fn(async () => ({
+        mimetype: "image/webp",
+        data: "YWJj",
+      }));
+      const raw = fakeMessage({
+        reply,
+        getQuotedMessage: async () => ({ type: "sticker", downloadMedia }),
+      });
+      await send("!sticker party", { raw });
+      await send("!sticker party", { fromMe: true, raw });
+      expect(downloadMedia).not.toHaveBeenCalled();
+      const self = {
+        fromMe: true,
+        chatType: "self",
+        chatId: "me@lid",
+        raw,
+      } as const;
+      await send("!sticker party", self);
+      expect(database.stickerNames("me@c.us")).toEqual(["party"]);
+      expect(database.stickerNames("other@c.us")).toEqual([]);
+      reply.mockClear();
+      await send("dance");
+      expect(reply.mock.calls).toEqual([
+        ["Hey!"],
+        [
+          expect.objectContaining({ mimetype: "image/webp", data: "YWJj" }),
+          "a@g.us",
+          { sendMediaAsSticker: true },
+        ],
+      ]);
+      await send("dance");
+      expect(reply).toHaveBeenLastCalledWith("Hey! yay");
+      await send("!unsticker party", self);
+      expect(database.stickerNames("me@c.us")).toEqual([]);
+      await send("dance");
+      expect(reply).toHaveBeenLastCalledWith("Hey! yay");
+    } finally {
+      cleanup();
+    }
   });
 });

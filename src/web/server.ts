@@ -1,3 +1,4 @@
+import { interjectionPrefix, parseRules } from "../capabilities/interjections.js";
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
@@ -457,6 +458,14 @@ export async function createWebServer(
     );
   });
 
+  app.get<{ Params: { name: string } }>("/api/stickers/:name", async (request, reply) => {
+    if (!requireApiSession(request, reply, auth)) return reply;
+    const account = whatsapp.getStatus().accountId;
+    const sticker = account && database.getSticker(account, request.params.name);
+    if (!sticker) return reply.code(404).send({ error: "Sticker unavailable." });
+    return reply.type("image/webp").send(sticker);
+  });
+
   app.get("/capabilities", async (request, reply) => {
     const session = requireSession(request, reply, auth);
     if (!session) return reply;
@@ -464,6 +473,7 @@ export async function createWebServer(
       renderCapabilities({
         session,
         capabilities: capabilityViews(capabilities, database),
+        stickerNames: database.stickerNames(whatsapp.getStatus().accountId ?? ""),
         groups: database.listAccessGroups(),
         chats: await whatsapp.listChats(configuredChatIds(database)),
         ...(queryValue(request, "selected")
@@ -503,6 +513,23 @@ export async function createWebServer(
     }
 
     const capabilitySettings = { ...existing.settings };
+    if (parameters.id === "interjections") {
+      const rules = formString(body, "rules").trim();
+      try {
+        if (!["disabled", "allowlist", "everyone"].includes(accessMode)) {
+          throw new Error("Choose an incoming chat policy.");
+        }
+        parseRules(rules);
+      } catch (error) {
+        return redirectWithMessage(
+          reply, "/capabilities", "error",
+          error instanceof Error ? error.message : "Invalid interjection rules.",
+          { selected: parameters.id },
+        );
+      }
+      capabilitySettings.rules = rules;
+      capabilitySettings.replyPrefix = formString(body, "replyPrefix").trim() || interjectionPrefix;
+    }
     if (parameters.id === "voice-transcription") {
       capabilitySettings.language = formString(body, "language").trim();
       capabilitySettings.prompt = formString(body, "prompt").trim();

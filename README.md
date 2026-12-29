@@ -19,6 +19,7 @@ and the admin console handles the complete WhatsApp QR flow.
 
 ## What it does
 
+- Rotates text, emoji, and saved sticker replies when incoming messages match a keyword.
 - Explains Argentine Spanish with `!!!`, using a quoted or recent message.
 - Conjugates verbs with `!conj <verb> [tense/person]`.
 - Automatically transcribes allowlisted incoming voice notes with OpenAI, or
@@ -158,6 +159,39 @@ assist is enabled.
 Self-chat-only checks the actual conversation, not merely whether a message was
 sent by the owner. This prevents private commands such as statistics from
 running accidentally inside somebody else’s conversation.
+
+## Interjections
+
+In **Assists → Interjections**, enable the assist, select chats or access
+groups, and save. It starts disabled with an empty allowlist. Add one rule
+per line and separate replies with `|`.
+
+```text
+dance = 🕺 | 💃
+good morning = ☀️ | Morning! | sticker:coffee
+```
+
+The first matching rule wins. Matching ignores case and looks for whole
+words or phrases, so “Let's dance!” matches and “dancer” doesn't. Only
+incoming text in direct and group chats qualifies. Messages starting with
+`!` and your own messages are ignored. Each chat and keyword has its own
+rotation that survives restarts. The default reply prefix is
+`🗯️ Messistant Interjection:`, so the first reply to “dance” is
+`🗯️ Messistant Interjection: 🕺`. Edit the prefix in the same panel.
+
+### Save a sticker
+
+1. Send the sticker to your WhatsApp self-chat.
+2. Reply directly to that sticker with `!sticker coffee`. Names can use
+   1–48 ASCII letters, digits, underscores or hyphens. Reusing a name
+   replaces its sticker.
+3. Refresh Interjections, put the cursor on a rule, and click the sticker
+   preview to append `sticker:coffee` to its rotation. Save the assist. The prefix is sent separately immediately before the sticker.
+
+Only the linked account can manage stickers in its self-chat while this
+assist is enabled. Imported WebP files are stored locally in SQLite per
+account until removed with `!unsticker coffee`. Missing stickers are
+skipped. No OpenAI key is needed.
 
 ## Commands
 

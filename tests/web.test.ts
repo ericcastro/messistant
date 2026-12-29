@@ -1,5 +1,5 @@
 import pino from "pino";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CapabilityDispatcher } from "../src/capabilities/dispatcher.js";
 import { capabilities } from "../src/capabilities/registry.js";
 import type { Environment } from "../src/config/env.js";
@@ -94,6 +94,21 @@ describe("admin server", () => {
     expect(loginPage.body).toContain("data-typewriter-text");
     expect(loginPage.body).not.toContain("Messi assists.<br>Messages are messy.");
 
+    const status = whatsapp.getStatus();
+    vi.spyOn(whatsapp, "getStatus").mockReturnValue({ ...status, accountId: "me@c.us" });
+    const sticker = Buffer.from("sample sticker");
+    database.saveSticker("me@c.us", "party", sticker);
+    database.saveSticker("other@c.us", "private", sticker);
+    const headers = { cookie: Array.isArray(cookie) ? cookie[0] ?? "" : (cookie ?? "") };
+    const url = "/api/stickers/party";
+    expect((await server.inject({ url })).statusCode).toBe(401);
+    const preview = await server.inject({ url, headers });
+    expect(preview.headers["content-type"]).toBe("image/webp");
+    expect(preview.headers["cache-control"]).toBe("no-store");
+    expect(preview.rawPayload).toEqual(sticker);
+    const hidden = await server.inject({ url: "/api/stickers/private", headers });
+    expect(hidden.statusCode).toBe(404);
+
     const capabilitiesResponse = await server.inject({
       method: "GET",
       url: "/capabilities?selected=conjugate",
@@ -102,6 +117,9 @@ describe("admin server", () => {
       },
     });
     expect(capabilitiesResponse.statusCode).toBe(200);
+    expect(capabilitiesResponse.body).toContain('data-sticker="party"');
+    expect(capabilitiesResponse.body).toContain('src="/api/stickers/party"');
+    expect(capabilitiesResponse.body).not.toContain('data-sticker="private"');
     expect(capabilitiesResponse.body).toContain("data-capability-tabs");
     expect(capabilitiesResponse.body).toContain("Assist registry");
     expect(capabilitiesResponse.body).toContain("Reply with <code>!stt</code>");
@@ -112,6 +130,24 @@ describe("admin server", () => {
       'id="capability-panel-conjugate"',
     );
 
+    expect(capabilitiesResponse.body).toContain("🗯️ Messistant Interjection:");
+    const csrf = capabilitiesResponse.body.match(/name="csrf" value="([^"]+)"/)?.[1] ?? "";
+    const saveRules = (rules: string) => server.inject({
+      method: "POST",
+      url: "/capabilities/interjections",
+      headers: {
+        cookie: Array.isArray(cookie) ? cookie[0] ?? "" : (cookie ?? ""),
+        "content-type": "application/x-www-form-urlencoded",
+      },
+      payload: new URLSearchParams({
+        csrf, rules, accessMode: "allowlist", replyPrefix: "  Hey! ", enabled: "true",
+      }).toString(),
+    });
+    expect((await saveRules("dance = 🕺 | 💃")).headers.location).toContain("saved=");
+    expect((await saveRules("dance = 🕺 | ")).headers.location).toContain("error=");
+    expect(database.getCapability("interjections")?.settings).toEqual({
+      replyPrefix: "Hey!", rules: "dance = 🕺 | 💃",
+    });
     await server.close();
   });
 });

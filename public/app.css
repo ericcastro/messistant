@@ -1020,3 +1020,43 @@ textarea:focus {
     font-size: clamp(1.25rem, 5.8vw, 2rem);
   }
 }
+
+.sticker-picker {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  gap: 0.6rem;
+  max-height: 18rem;
+  overflow-y: auto;
+  padding: 5px;
+}
+
+.sticker-choice {
+  display: grid;
+  justify-items: center;
+  min-width: 0;
+  gap: 0.4rem;
+  padding: 0.6rem 0.35rem;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--panel-strong);
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.sticker-choice:hover,
+.sticker-choice:focus-visible {
+  border-color: var(--sky);
+  background: rgba(115, 183, 228, 0.14);
+}
+
+.sticker-choice img {
+  object-fit: contain;
+}
+
+.sticker-choice span {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 0.75rem var(--mono);
+}
