@@ -86,7 +86,7 @@ export const interjectionsCapability: Capability = {
     id: "interjections",
     name: "Interjections",
     description:
-      "Reply automatically to incoming words or phrases in direct and group chats.",
+      "Reply to incoming text in direct and group chats. Select your self-chat to test keywords there.",
     triggerLabel: "🗯️ Keywords",
     enabled: false,
     accessMode: "allowlist",
@@ -96,25 +96,39 @@ export const interjectionsCapability: Capability = {
   },
   matches(event) {
     if (!event.accountId || event.messageType !== "chat") return false;
-    if (event.fromMe)
-      return event.chatType === "self" && command.test(event.body.trim());
+    if (event.chatType === "self") {
+      return (
+        event.fromMe &&
+        (command.test(event.body.trim()) ||
+          !event.body.trimStart().startsWith("!"))
+      );
+    }
     return (
+      !event.fromMe &&
       (event.chatType === "direct" || event.chatType === "group") &&
       !event.chatId.endsWith("@newsletter") &&
       !event.body.trimStart().startsWith("!")
     );
   },
   authorize(event, config, database) {
-    if (event.fromMe)
-      return (
-        config.enabled &&
-        config.accessMode !== "disabled" &&
-        event.chatType === "self"
-      );
+    if (!config.enabled || config.accessMode === "disabled") return false;
+    if (event.chatType === "self" && event.fromMe) {
+      if (command.test(event.body.trim())) return true;
+      if (config.accessMode === "allowlist") {
+        // The chat picker and live messages can use different IDs for the same account.
+        const allowed = database.resolveAllowedChatIds(config);
+        return [
+          event.chatId,
+          event.accountId,
+          ...(event.selfChatIds ?? []),
+        ].some((id) => allowed.has(id));
+      }
+    }
     return isCapabilityAuthorized(config, event, database);
   },
   async execute(event, context) {
-    if (event.fromMe) return manageSticker(event, context);
+    if (event.fromMe && command.test(event.body.trim()))
+      return manageSticker(event, context);
     const {
       database,
       configuration: { settings },
@@ -122,7 +136,9 @@ export const interjectionsCapability: Capability = {
     const { accountId, chatId, raw } = event;
     const prefix = String(settings.replyPrefix || interjectionPrefix);
     const body = event.body.normalize().toLowerCase();
-    if (body.startsWith(prefix.normalize().toLowerCase() + " ")) return;
+    const marker = prefix.normalize().toLowerCase();
+    if (body === marker || body.startsWith(marker + " ")) return;
+    const rotationChat = event.chatType === "self" ? accountId : chatId;
     for (const [keyword, replies] of parseRules(String(settings.rules ?? ""))) {
       const literal = keyword.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
       const word = new RegExp(
@@ -131,7 +147,11 @@ export const interjectionsCapability: Capability = {
       );
       if (!word.test(body)) continue;
 
-      const start = database.interjectionPosition(accountId, chatId, keyword);
+      const start = database.interjectionPosition(
+        accountId,
+        rotationChat,
+        keyword,
+      );
       for (let offset = 0; offset < replies.length; offset++) {
         const index = (start + offset) % replies.length;
         const reply = replies[index]!;
@@ -152,7 +172,7 @@ export const interjectionsCapability: Capability = {
         }
         database.setInterjectionPosition(
           accountId,
-          chatId,
+          rotationChat,
           keyword,
           (index + 1) % replies.length,
         );

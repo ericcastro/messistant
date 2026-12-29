@@ -487,7 +487,7 @@ export function renderCapabilities(input: {
                       ? `
                         <option value="disabled"${selected(configuration.accessMode === "disabled")}>Disabled</option>
                         <option value="allowlist"${selected(configuration.accessMode === "allowlist")}>Allowlist only</option>
-                        <option value="everyone"${selected(configuration.accessMode === "everyone")}>All direct and group chats</option>`
+                        <option value="everyone"${selected(configuration.accessMode === "everyone")}>All direct and group chats + self-chat</option>`
                       : voiceTranscription
                       ? `
                         <option value="disabled"${selected(configuration.accessMode === "disabled")}>Disabled</option>

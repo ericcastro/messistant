@@ -10,6 +10,7 @@ export interface NormalizedMessageEvent {
   chatName: string;
   actorId: string;
   accountId: string;
+  selfChatIds?: readonly string[];
   direction: "incoming" | "outgoing";
   chatType: ChatType;
   fromMe: boolean;

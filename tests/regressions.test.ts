@@ -470,6 +470,38 @@ describe("Interjections", () => {
     return { database, cleanup, reply, send, enable };
   }
 
+  it("rotates in allowlisted self-chat across WhatsApp IDs without echoing replies", async () => {
+    const { database, cleanup, reply, send, enable } = setup();
+    try {
+      const self = {
+        chatType: "self",
+        fromMe: true,
+        direction: "outgoing",
+        chatId: "me@lid",
+        selfChatIds: ["me@lid", "me@c.us"],
+      } as const;
+      enable("dance = 🕺 | 💃\ninterjection = loop");
+      await send("dance", self);
+      expect(reply).not.toHaveBeenCalled();
+
+      database.updateCapability({
+        ...database.getCapability("interjections")!,
+        directChatIds: ["me@c.us"],
+      });
+      await send("dance", self);
+      await send("🗯️ Messistant Interjection: 🕺", self);
+      await send("🗯️ Messistant Interjection:", self);
+      await send("!stt", self);
+      await send("dance", { ...self, chatId: "me@c.us" });
+      expect(reply.mock.calls).toEqual([
+        ["🗯️ Messistant Interjection: 🕺"],
+        ["🗯️ Messistant Interjection: 💃"],
+      ]);
+    } finally {
+      cleanup();
+    }
+  });
+
   it("limits replies to incoming allowed messages and rotates per chat and keyword", async () => {
     const { cleanup, reply, send, enable } = setup();
     try {

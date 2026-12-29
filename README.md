@@ -172,9 +172,11 @@ good morning = ☀️ | Morning! | sticker:coffee
 ```
 
 The first matching rule wins. Matching ignores case and looks for whole
-words or phrases, so “Let's dance!” matches and “dancer” doesn't. Only
-incoming text in direct and group chats qualifies. Messages starting with
-`!` and your own messages are ignored. Each chat and keyword has its own
+words or phrases, so “Let's dance!” matches and “dancer” doesn't. In
+direct and group chats, only incoming text qualifies. To test privately,
+allowlist **You (self chat)** and send yourself `dance` twice. The all-chats
+policy includes self-chat too. Messages starting with `!` are excluded from
+keyword matching. Each chat and keyword has its own
 rotation that survives restarts. The default reply prefix is
 `🗯️ Messistant Interjection:`, so the first reply to “dance” is
 `🗯️ Messistant Interjection: 🕺`. Edit the prefix in the same panel.

@@ -371,6 +371,7 @@ export class WhatsAppService {
       chatName,
       actorId,
       accountId,
+      ...(chatType === "self" ? { selfChatIds: [...this.#accountIds] } : {}),
       direction: message.fromMe ? "outgoing" : "incoming",
       chatType,
       fromMe: message.fromMe,
