@@ -379,6 +379,10 @@ export class WhatsAppService {
       voiceSeconds: Number(message.duration ?? 0),
       hasMedia: message.hasMedia,
       recentMessages,
+      resolveSticker: async (id) => {
+        if (!this.#client || this.#status.accountId !== accountId) return null;
+        return this.#client.getMessageById(id);
+      },
       raw: message,
     });
   }

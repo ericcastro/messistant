@@ -82,8 +82,8 @@ function layout(input: {
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="color-scheme" content="dark">
     <title>${escapeHtml(input.title)} · messistant</title>
-    <link rel="stylesheet" href="/assets/app.css?v=stickers">
-    <script src="/assets/app.js?v=stickers" defer></script>
+    <link rel="stylesheet" href="/assets/app.css?v=sticker-links">
+    <script src="/assets/app.js?v=sticker-links" defer></script>
   </head>
   <body>
     ${navigation}
@@ -295,7 +295,7 @@ export function renderDashboard(input: {
 
 function capabilitySettings(
   capability: CapabilityView,
-  stickerNames: string[],
+  stickers: { name: string; linked: boolean }[],
 ): string {
   if (capability.definition.id === "interjections") {
     const { replyPrefix, rules, triggerOn } = capability.configuration.settings;
@@ -322,16 +322,23 @@ function capabilitySettings(
         </label>
         <fieldset class="full-width">
           <legend>Saved stickers</legend>
-          ${stickerNames.length ? `
-            <small>Place the cursor on a rule, then choose a sticker to add it to the rotation.</small>
-            <div class="sticker-picker">
-              ${stickerNames.map(name => `
-                <button type="button" class="sticker-choice" data-sticker="${escapeHtml(name)}"
-                  aria-label="Add sticker ${escapeHtml(name)}" title="${escapeHtml(name)}">
-                  <img src="/api/stickers/${encodeURIComponent(name)}" alt="" loading="lazy" width="80" height="80">
-                  <span>${escapeHtml(name)}</span>
-                </button>`).join("")}
-            </div>` : `<small>No stickers saved for this account yet.</small>`}
+          <small>Place the cursor on a rule, then choose a sticker. Linked stickers use the original self-chat message.</small>
+          <div class="sticker-picker">
+            ${stickers.map(({name, linked}) => `
+              <button type="button" class="sticker-choice" data-sticker="${escapeHtml(name)}"
+                aria-label="Add sticker ${escapeHtml(name)}" title="${escapeHtml(name)}">
+                ${linked ? '<strong>Linked</strong>' : `<img src="/api/stickers/${encodeURIComponent(name)}" alt="" loading="lazy" width="80" height="80">`}
+                <span>${escapeHtml(name)}</span>
+              </button>`).join("")}
+          </div>
+          <details data-sticker-import>
+            <summary>Import a WebP sticker</summary>
+            <small>Up to 512 KB. Use the same name to replace a linked sticker with a local copy.</small>
+            <label>Sticker name<input data-sticker-name placeholder="party" maxlength="48"></label>
+            <input type="file" accept="image/webp,.webp" aria-label="WebP sticker file">
+            <button type="button" class="button secondary">Import sticker</button>
+            <small role="status"></small>
+          </details>
           <small>With this assist enabled, send a sticker to yourself and reply with <code>!sticker party</code>. Refresh to see it here. Delete it with <code>!unsticker party</code>. Missing stickers are skipped.</small>
         </fieldset>
       </div>`;
@@ -419,7 +426,7 @@ function assistGuide(definition: CapabilityDefaults): string {
 export function renderCapabilities(input: {
   session: AuthenticatedSession;
   capabilities: CapabilityView[];
-  stickerNames: string[];
+  stickers: { name: string; linked: boolean }[];
   groups: AccessGroup[];
   chats: KnownChat[];
   flash?: string | undefined;
@@ -556,7 +563,7 @@ export function renderCapabilities(input: {
               </label>
             </div>
 
-            ${capabilitySettings({ definition, configuration }, input.stickerNames)}
+            ${capabilitySettings({ definition, configuration }, input.stickers)}
 
             <div class="form-footer">
               <span class="fine-print">${

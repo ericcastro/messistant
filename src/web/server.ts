@@ -1,4 +1,4 @@
-import { interjectionPrefix, parseRules, triggerDirection, triggerOptions } from "../capabilities/interjections.js";
+import { interjectionPrefix, parseRules, stickerName, triggerDirection, triggerOptions } from "../capabilities/interjections.js";
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
@@ -458,6 +458,25 @@ export async function createWebServer(
     );
   });
 
+  app.post("/api/stickers", async (request, reply) => {
+    if (!requireCsrf(request, reply, auth)) return reply;
+    const { accountId, phase } = whatsapp.getStatus();
+    if (!accountId || phase !== "ready") {
+      return reply.code(409).send({ error: "Connect WhatsApp before importing stickers." });
+    }
+    const body = formBody(request);
+    const name = formString(body, "name").toLowerCase();
+    const webp = Buffer.from(formString(body, "data"), "base64");
+    if (!stickerName.test(name) || webp.length < 20 || webp.length > 512 * 1024 ||
+        webp.toString("latin1", 0, 4) !== "RIFF" || webp.readUInt32LE(4) !== webp.length - 8 ||
+        webp.toString("latin1", 8, 12) !== "WEBP" ||
+        !["VP8 ", "VP8L", "VP8X"].includes(webp.toString("latin1", 12, 16))) {
+      return reply.code(400).send({ error: "Choose a WebP sticker up to 512 KB and a valid sticker name." });
+    }
+    database.saveSticker(accountId, name, webp);
+    return { name };
+  });
+
   app.get<{ Params: { name: string } }>("/api/stickers/:name", async (request, reply) => {
     if (!requireApiSession(request, reply, auth)) return reply;
     const account = whatsapp.getStatus().accountId;
@@ -469,11 +488,12 @@ export async function createWebServer(
   app.get("/capabilities", async (request, reply) => {
     const session = requireSession(request, reply, auth);
     if (!session) return reply;
+    const account = whatsapp.getStatus().accountId ?? "";
     return reply.type("text/html").send(
       renderCapabilities({
         session,
         capabilities: capabilityViews(capabilities, database),
-        stickerNames: database.stickerNames(whatsapp.getStatus().accountId ?? ""),
+        stickers: database.listStickers(account),
         groups: database.listAccessGroups(),
         chats: await whatsapp.listChats(configuredChatIds(database)),
         ...(queryValue(request, "selected")

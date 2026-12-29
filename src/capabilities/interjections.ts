@@ -17,7 +17,7 @@ export function triggerDirection(value: unknown) {
   return value === "both" || value === "outgoing" ? value : "incoming";
 }
 
-const stickerName = /^[a-z0-9_-]{1,48}$/i;
+export const stickerName = /^[a-z0-9_-]{1,48}$/i;
 const command = /^!(sticker|unsticker)(?:\s+(.+))?$/i;
 
 export function parseRules(source: string) {
@@ -92,12 +92,26 @@ async function manageSticker(
           return null;
         });
   if (!webp?.length) {
-    logger.warn(
-      { messageId: event.id },
-      "Sticker unavailable from WhatsApp and its local cache",
-    );
+    const id =
+      quoted.id?._serialized ||
+      (quoted.id?.id && `true_${event.chatId}_${quoted.id.id}`);
+    const selfIds = [
+      event.chatId,
+      event.accountId,
+      ...(event.selfChatIds ?? []),
+    ];
+    if (
+      id &&
+      selfIds.some((chat) => id.startsWith(`true_${chat}_`)) &&
+      database.linkSticker(event.accountId, name, id)
+    ) {
+      await event.raw.reply(
+        `Linked sticker:${name}. Keep the original in your self-chat so WhatsApp can forward it. Upload a WebP in Interjections for a permanent copy.`,
+      );
+      return;
+    }
     await event.raw.reply(
-      `Couldn't load that sticker. Send it to yourself again, wait for it to appear, then reply to the new sticker with !sticker ${name}.`,
+      `Couldn't load that sticker. Existing stickers are unchanged. Upload ${name}.webp in Interjections instead.`,
     );
     return;
   }
@@ -177,7 +191,8 @@ export const interjectionsCapability: Capability = {
       body === marker ||
       body.startsWith(marker + "\n") ||
       body.startsWith(marker + " ")
-    ) return;
+    )
+      return;
     const rotationChat = event.chatType === "self" ? accountId : chatId;
     for (const [keyword, replies] of parseRules(String(settings.rules ?? ""))) {
       const literal = keyword.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -196,17 +211,33 @@ export const interjectionsCapability: Capability = {
         const index = (start + offset) % replies.length;
         const reply = replies[index]!;
         if (/^sticker:/i.test(reply)) {
-          const webp = database.getSticker(
-            accountId,
-            reply.slice(8).toLowerCase(),
-          );
-          if (!webp) continue;
-          const media = new whatsappWeb.MessageMedia(
-            "image/webp",
-            webp.toString("base64"),
-          );
-          await raw.reply(prefix);
-          await raw.reply(media, chatId, { sendMediaAsSticker: true });
+          const name = reply.slice(8).toLowerCase();
+          const webp = database.getSticker(accountId, name);
+          if (webp) {
+            const media = new whatsappWeb.MessageMedia(
+              "image/webp",
+              webp.toString("base64"),
+            );
+            await raw.reply(prefix);
+            await raw.reply(media, chatId, { sendMediaAsSticker: true });
+          } else {
+            const id = database.stickerMessageId(accountId, name);
+            if (!id) continue;
+            const source = await event.resolveSticker?.(id).catch(() => null);
+            if (
+              !source ||
+              source.id._serialized !== id ||
+              !source.fromMe ||
+              source.type !== "sticker"
+            ) {
+              context.logger.warn(
+                "Linked sticker unavailable, skipping this reply",
+              );
+              continue;
+            }
+            await raw.reply(prefix);
+            await source.forward(chatId);
+          }
         } else {
           await raw.reply(`${prefix}\n${reply}`);
         }

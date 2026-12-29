@@ -18,6 +18,7 @@ export interface NormalizedMessageEvent {
   voiceSeconds: number;
   hasMedia: boolean;
   recentMessages: Message[];
+  resolveSticker?: (id: string) => Promise<Message | null>;
   raw: Message;
 }
 

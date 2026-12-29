@@ -199,10 +199,16 @@ reply to “dance”.
 3. Refresh Interjections, put the cursor on a rule, and click the sticker
    preview to append `sticker:coffee` to its rotation. Save the assist. The prefix is sent separately immediately before the sticker.
 
-Only the linked account can manage stickers in its self-chat while this
-assist is enabled. Imported WebP files are stored locally in SQLite per
-account until removed with `!unsticker coffee`. Missing stickers are
-skipped. No OpenAI key is needed.
+If WhatsApp cannot download the sticker, Messistant can save a link to
+the original self-chat message and forward it on a match. Keep that
+message in your self-chat. The picker shows **Linked** in place of a
+preview. Missing or deleted sources are skipped.
+
+For an independent copy with a preview, use **Import a WebP sticker** in
+the admin panel while WhatsApp is connected. Choose a WebP up to 512 KB
+and use the same name to replace a link. Files and links are saved in
+SQLite per account. Remove either with `!unsticker coffee` in self-chat
+while the assist is enabled. No OpenAI key is needed.
 
 ## Commands
 

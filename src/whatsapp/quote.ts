@@ -70,12 +70,13 @@ async function loadQuotedMessageById(
 function messageFromEmbeddedQuote(
   event: NormalizedMessageEvent,
   raw: Record<string, unknown>,
+  stanzaId: string,
 ): Message {
   const command = event.raw as unknown as {
     client?: unknown;
   };
   return {
-    id: raw.id,
+    id: raw.id && typeof raw.id === "object" ? raw.id : { id: stanzaId },
     type: raw.type,
     duration: raw.duration,
     hasMedia: Boolean(raw.directPath),
@@ -123,6 +124,6 @@ export async function selectQuotedMessage(
   if (recent) return recent;
 
   return quotedReference?.raw
-    ? messageFromEmbeddedQuote(event, quotedReference.raw)
+    ? messageFromEmbeddedQuote(event, quotedReference.raw, quotedReference.id)
     : null;
 }

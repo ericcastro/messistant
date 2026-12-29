@@ -649,6 +649,43 @@ describe("Interjections", () => {
     }
   });
 
+  it("links a self-chat sticker on download failure and forwards only the original sticker", async () => {
+    const { database, cleanup, reply, send, enable } = setup();
+    try {
+      enable("dance = sticker:faraona1 | next", "Hey!");
+      const id = "true_me@lid_STICKER";
+      const forward = vi.fn();
+      const quoted = fakeMessage({
+        id: { _serialized: id }, fromMe: true, type: "sticker", forward,
+        downloadMedia: vi.fn().mockRejectedValue(new Error("download failed")),
+      });
+      const self = {
+        chatType: "self", fromMe: true, chatId: "me@lid",
+        raw: fakeMessage({ reply, getQuotedMessage: async () => quoted }),
+      } as const;
+      await send("!sticker faraona1", self);
+      expect(database.listStickers("me@c.us")).toEqual([{ name: "faraona1", linked: true }]);
+      expect(database.listStickers("other@c.us")).toEqual([]);
+      const resolveSticker = vi.fn().mockResolvedValue(quoted);
+      reply.mockClear();
+      await send("dance", { resolveSticker });
+      expect(resolveSticker).toHaveBeenCalledWith(id);
+      expect(reply.mock.calls).toEqual([["Hey!"]]);
+      expect(forward).toHaveBeenCalledWith("a@g.us");
+      await send("dance", { resolveSticker });
+      expect(reply).toHaveBeenLastCalledWith("Hey!\nnext");
+      resolveSticker.mockResolvedValue({ ...quoted, type: "chat" });
+      reply.mockClear();
+      await send("dance", { resolveSticker });
+      expect(reply.mock.calls).toEqual([["Hey!\nnext"]]);
+      expect(forward).toHaveBeenCalledTimes(1);
+      await send("!unsticker faraona1", self);
+      expect(database.listStickers("me@c.us")).toEqual([]);
+    } finally {
+      cleanup();
+    }
+  });
+
   it("imports only self-chat stickers, sends the prefix first and skips removed stickers", async () => {
     const { database, cleanup, reply, send, enable } = setup();
     try {
@@ -671,8 +708,8 @@ describe("Interjections", () => {
         raw,
       } as const;
       await send("!sticker party", self);
-      expect(database.stickerNames("me@c.us")).toEqual(["party"]);
-      expect(database.stickerNames("other@c.us")).toEqual([]);
+      expect(database.listStickers("me@c.us")).toEqual([{name: "party", linked: false}]);
+      expect(database.listStickers("other@c.us")).toEqual([]);
       reply.mockClear();
       await send("dance");
       expect(reply.mock.calls).toEqual([
@@ -686,7 +723,7 @@ describe("Interjections", () => {
       await send("dance");
       expect(reply).toHaveBeenLastCalledWith("Hey!\nyay");
       await send("!unsticker party", self);
-      expect(database.stickerNames("me@c.us")).toEqual([]);
+      expect(database.listStickers("me@c.us")).toEqual([]);
       await send("dance");
       expect(reply).toHaveBeenLastCalledWith("Hey!\nyay");
     } finally {

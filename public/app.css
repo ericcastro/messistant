@@ -1060,3 +1060,28 @@ textarea:focus {
   white-space: nowrap;
   font: 0.75rem var(--mono);
 }
+
+.sticker-picker:empty {
+  display: none;
+}
+
+.sticker-choice strong {
+  line-height: 80px;
+  color: var(--sky);
+}
+
+[data-sticker-import] {
+  padding: 0.8rem;
+  background: var(--panel-strong);
+  border-radius: 10px;
+}
+
+[data-sticker-import] summary {
+  cursor: pointer;
+  color: var(--sky);
+}
+
+[data-sticker-import] > :not(summary) {
+  display: block;
+  margin-top: 0.6rem;
+}

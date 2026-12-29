@@ -95,7 +95,7 @@ describe("admin server", () => {
     expect(loginPage.body).not.toContain("Messi assists.<br>Messages are messy.");
 
     const status = whatsapp.getStatus();
-    vi.spyOn(whatsapp, "getStatus").mockReturnValue({ ...status, accountId: "me@c.us" });
+    vi.spyOn(whatsapp, "getStatus").mockReturnValue({ ...status, phase: "ready", accountId: "me@c.us" });
     const sticker = Buffer.from("sample sticker");
     database.saveSticker("me@c.us", "party", sticker);
     database.saveSticker("other@c.us", "private", sticker);
@@ -109,6 +109,7 @@ describe("admin server", () => {
     const hidden = await server.inject({ url: "/api/stickers/private", headers });
     expect(hidden.statusCode).toBe(404);
 
+    database.linkSticker("me@c.us", "linked", "true_me@lid_STICKER");
     const capabilitiesResponse = await server.inject({
       method: "GET",
       url: "/capabilities?selected=conjugate",
@@ -133,6 +134,19 @@ describe("admin server", () => {
     expect(capabilitiesResponse.body).toContain("🗯️ Messistant Interjection:");
     const csrf = capabilitiesResponse.body.match(/name="csrf" value="([^"]+)"/)?.[1] ?? "";
     expect(capabilitiesResponse.body).toContain('<option value="both" selected>');
+    expect(capabilitiesResponse.body).toContain('data-sticker="linked"');
+    expect(capabilitiesResponse.body).not.toContain('src="/api/stickers/linked"');
+    const data = "UklGRiIAAABXRUJQVlA4IBYAAAAwAQCdASoBAAEADsD+JaQAA3AAAAAA";
+    const upload = (token: string, image: string) => server.inject({
+      method: "POST", url: "/api/stickers", headers,
+      payload: { csrf: token, name: "linked", data: image },
+    });
+    expect((await upload("", data)).statusCode).toBe(403);
+    expect((await upload(csrf, "invalid")).statusCode).toBe(400);
+    expect(database.stickerMessageId("me@c.us", "linked")).toBeDefined();
+    expect((await upload(csrf, data)).statusCode).toBe(200);
+    expect(database.stickerMessageId("me@c.us", "linked")).toBeUndefined();
+    expect(database.getSticker("me@c.us", "linked")).toEqual(Buffer.from(data, "base64"));
     const saveRules = (rules: string, triggerOn = "outgoing") => server.inject({
       method: "POST",
       url: "/capabilities/interjections",

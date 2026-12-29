@@ -167,8 +167,11 @@ if (capabilityTabs) {
   });
 }
 
-for (const choice of document.querySelectorAll("[data-sticker]")) {
-  choice.addEventListener("click", () => {
+const picker = document.querySelector(".sticker-picker");
+if (picker) {
+  picker.addEventListener("click", (event) => {
+    const choice = event.target.closest("[data-sticker]");
+    if (!choice) return;
     const rules = choice.form.elements.namedItem("rules");
     const { value, selectionStart } = rules;
     const start = value.slice(0, selectionStart).lastIndexOf("\n") + 1;
@@ -186,5 +189,74 @@ for (const choice of document.querySelectorAll("[data-sticker]")) {
     if (!line.split("=", 1)[0].trim()) rules.setSelectionRange(start, start);
     rules.focus();
     rules.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+}
+
+const importer = document.querySelector("[data-sticker-import]");
+if (importer && picker) {
+  const nameInput = importer.querySelector("[data-sticker-name]");
+  const fileInput = importer.querySelector("input[type=file]");
+  const button = importer.querySelector("button");
+  const status = importer.querySelector("[role=status]");
+  fileInput.addEventListener("change", () => {
+    if (!nameInput.value && fileInput.files.length) {
+      nameInput.value = fileInput.files[0].name.replace(/\.webp$/i, "");
+    }
+  });
+  button.addEventListener("click", async () => {
+    const name = nameInput.value.trim().toLowerCase();
+    const file = fileInput.files[0];
+    if (!/^[a-z0-9_-]{1,48}$/.test(name)) {
+      status.textContent = "Use 1–48 letters (a-z), digits, underscores or hyphens.";
+      return;
+    }
+    if (!file || file.size > 512 * 1024) {
+      status.textContent = "Choose a WebP sticker up to 512 KB.";
+      return;
+    }
+    const existing = picker.querySelector(`[data-sticker="${name}"]`);
+    if (existing && !window.confirm(`Replace sticker:${name}?`)) return;
+    button.disabled = true;
+    status.textContent = "Importing…";
+    try {
+      const bitmap = await createImageBitmap(file);
+      bitmap.close();
+      const data = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result.split(",")[1]);
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+      const response = await fetch("/api/stickers", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ csrf: button.form.elements.csrf.value, name, data }),
+      });
+      if (!response.ok) {
+        status.textContent = (await response.json()).error || "Sticker import failed.";
+        return;
+      }
+      const choice = existing || document.createElement("button");
+      choice.type = "button";
+      choice.className = "sticker-choice";
+      choice.dataset.sticker = name;
+      choice.title = name;
+      choice.setAttribute("aria-label", `Add sticker ${name}`);
+      const image = new Image(80, 80);
+      image.alt = "";
+      image.src = `/api/stickers/${name}?v=${Date.now()}`;
+      const label = document.createElement("span");
+      label.textContent = name;
+      choice.replaceChildren(image, label);
+      if (!existing) picker.append(choice);
+      choice.focus();
+      nameInput.value = "";
+      fileInput.value = "";
+      status.textContent = `Saved sticker:${name}.`;
+    } catch {
+      status.textContent = "Import failed. Check the WebP file and your admin session.";
+    } finally {
+      button.disabled = false;
+    }
   });
 }
