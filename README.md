@@ -187,7 +187,8 @@ rotation that survives restarts. The default reply prefix is
 ### Save a sticker
 
 1. Send the sticker to your WhatsApp self-chat.
-2. Reply directly to that sticker with `!sticker coffee`. Names can use
+2. Reply directly to that sticker with `!sticker coffee` or `!sticker :coffee:`.
+   Both save it as `sticker:coffee`. Names can use
    1–48 ASCII letters, digits, underscores or hyphens. Reusing a name
    replaces its sticker.
 3. Refresh Interjections, put the cursor on a rule, and click the sticker

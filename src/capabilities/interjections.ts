@@ -1,5 +1,5 @@
 import whatsappWeb from "whatsapp-web.js";
-import { downloadMessageMedia } from "../whatsapp/media.js";
+import { downloadMessageMedia, readCachedSticker } from "../whatsapp/media.js";
 import { selectQuotedMessage } from "../whatsapp/quote.js";
 import type { NormalizedMessageEvent } from "../whatsapp/types.js";
 import { isCapabilityAuthorized } from "./access.js";
@@ -55,10 +55,10 @@ export function parseRules(source: string) {
 
 async function manageSticker(
   event: NormalizedMessageEvent,
-  { database }: CapabilityContext,
+  { database, logger }: CapabilityContext,
 ) {
   const match = command.exec(event.body.trim());
-  const name = match?.[2]?.toLowerCase();
+  const name = match?.[2]?.toLowerCase().replace(/^:([^:]+):$/, "$1");
   if (!name || !stickerName.test(name)) {
     await event.raw.reply(
       "Use a name with 1–48 letters (a-z), digits, underscores or hyphens.",
@@ -77,18 +77,31 @@ async function manageSticker(
     await event.raw.reply("Reply directly to a sticker with !sticker name.");
     return;
   }
-  const media = await downloadMessageMedia(quoted);
-  if (!media || media.mimetype !== "image/webp") {
+  const media = await downloadMessageMedia(quoted).catch((err: unknown) => {
+    logger.debug(
+      { err },
+      "Sticker download failed, checking WhatsApp Web cache",
+    );
+    return null;
+  });
+  const webp =
+    media?.mimetype === "image/webp" && media.data
+      ? Buffer.from(media.data, "base64")
+      : await readCachedSticker(quoted).catch((err: unknown) => {
+          logger.warn({ err }, "Could not read the cached WhatsApp sticker");
+          return null;
+        });
+  if (!webp?.length) {
+    logger.warn(
+      { messageId: event.id },
+      "Sticker unavailable from WhatsApp and its local cache",
+    );
     await event.raw.reply(
-      "Couldn't download that sticker. Send it again and retry.",
+      `Couldn't load that sticker. Send it to yourself again, wait for it to appear, then reply to the new sticker with !sticker ${name}.`,
     );
     return;
   }
-  database.saveSticker(
-    event.accountId,
-    name,
-    Buffer.from(media.data, "base64"),
-  );
+  database.saveSticker(event.accountId, name, webp);
   await event.raw.reply(`Saved sticker:${name} for Interjections.`);
 }
 

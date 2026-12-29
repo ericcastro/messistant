@@ -427,7 +427,8 @@ export class WhatsAppService {
     try {
       chats = await this.#client.getChats();
     } catch (error) {
-      this.logger.warn({ err: error }, "Could not load WhatsApp chats");
+      this.logger.warn({ err: error }, "Could not load WhatsApp chats, using cached chats");
+      return this.#cachedChats(additionalIds);
     }
     const chatSources = chats
       .filter((chat) => !chat.id._serialized.endsWith("@broadcast"))

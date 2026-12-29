@@ -558,6 +558,97 @@ describe("Interjections", () => {
     }
   });
 
+  it("recovers a quoted sticker from its browser blob when both downloads fail", async () => {
+    const { database, cleanup, reply, send, enable } = setup();
+    const webp = Buffer.from(
+      "UklGRiIAAABXRUJQVlA4IBYAAAAwAQCdASoBAAEADsD+JaQAA3AAAAAA",
+      "base64",
+    );
+    const id = "true_me@lid_STICKER";
+    const get = vi.fn().mockReturnValueOnce({
+      type: "sticker",
+      filehash: "hash",
+      mediaData: { mediaBlob: { formData: () => new Blob([webp]) } },
+    });
+    const cache = vi.fn();
+    vi.stubGlobal("window", {
+      require: (module: string) => {
+        if (module === "WAWebCollections") return { Msg: { get } };
+        if (module === "WAWebMediaInMemoryBlobCache")
+          return { InMemoryMediaBlobCache: { get: cache } };
+        throw new Error("Download manager unavailable");
+      },
+      WWebJS: {
+        arrayBufferToBase64Async: async (bytes: ArrayBuffer) =>
+          Buffer.from(bytes).toString("base64"),
+      },
+    });
+    try {
+      enable("dance = sticker:faraona1");
+      const evaluate = vi.fn(
+        async (fn: (arg: unknown) => Promise<unknown>, arg: unknown) => fn(arg),
+      );
+      const quoted = fakeMessage({
+        type: "sticker",
+        id: { _serialized: id },
+        client: { pupPage: { evaluate } },
+        rawData: {
+          type: "sticker",
+          directPath: "/media",
+          mediaKey: "key",
+          filehash: "hash",
+        },
+        downloadMedia: vi
+          .fn()
+          .mockRejectedValue(new Error("Standard download failed")),
+      });
+      const self = {
+        chatType: "self",
+        fromMe: true,
+        chatId: "me@lid",
+        raw: fakeMessage({ reply, getQuotedMessage: async () => quoted }),
+      } as const;
+      await send("!sticker :faraona1:", self);
+      expect(evaluate).toHaveBeenCalledTimes(2);
+      expect(get).toHaveBeenCalledWith(id);
+      expect(database.getSticker("me@c.us", "faraona1")).toEqual(webp);
+      expect(reply).toHaveBeenLastCalledWith(
+        "Saved sticker:faraona1 for Interjections.",
+      );
+
+      get.mockReturnValueOnce({
+        type: "sticker",
+        filehash: "hash",
+        mediaData: { mediaBlob: { formData: () => new Blob(["invalid"]) } },
+      });
+      await send("!sticker faraona1", self);
+      expect(reply).toHaveBeenLastCalledWith(
+        expect.stringContaining("Couldn't load that sticker"),
+      );
+      expect(database.getSticker("me@c.us", "faraona1")).toEqual(webp);
+
+      const url = "blob:https://web.whatsapp.com/local-sticker";
+      vi.stubGlobal("location", new URL("https://web.whatsapp.com"));
+      const fetchBlob = vi.fn(async () => new Response(webp));
+      vi.stubGlobal("fetch", fetchBlob);
+      get.mockReturnValueOnce({
+        type: "sticker",
+        mediaData: { renderableUrl: url },
+      });
+      await send("!sticker local", self);
+      expect(fetchBlob).toHaveBeenCalledWith(url);
+      expect(database.getSticker("me@c.us", "local")).toEqual(webp);
+
+      cache.mockResolvedValue(new Blob([webp]));
+      await send("!sticker party", self);
+      expect(cache).toHaveBeenCalledWith("hash");
+      expect(database.getSticker("me@c.us", "party")).toEqual(webp);
+    } finally {
+      vi.unstubAllGlobals();
+      cleanup();
+    }
+  });
+
   it("imports only self-chat stickers, sends the prefix first and skips removed stickers", async () => {
     const { database, cleanup, reply, send, enable } = setup();
     try {
