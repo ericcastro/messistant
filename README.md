@@ -180,9 +180,14 @@ Both directions share the same rotation. To test privately in any mode,
 allowlist **You (self chat)** and send yourself `dance` twice. The all-chats
 policy includes self-chat too. Messages starting with `!` are excluded from
 keyword matching. Each chat and keyword has its own
-rotation that survives restarts. The default reply prefix is
-`🗯️ Messistant Interjection:`, so the first reply to “dance” is
-`🗯️ Messistant Interjection: 🕺`. Edit the prefix in the same panel.
+rotation that survives restarts. Enter just the prefix in **Reply prefix**.
+Text and emoji automatically start on the next line, as in the first
+reply to “dance”.
+
+```text
+🗯️ Messistant Interjection:
+🕺
+```
 
 ### Save a sticker
 

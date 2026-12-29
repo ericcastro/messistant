@@ -313,6 +313,7 @@ function capabilitySettings(
         <label class="full-width">
           Reply prefix
           <input name="replyPrefix" value="${escapeHtml(replyPrefix || interjectionPrefix)}">
+          <small>Text and emoji start on the next line automatically. Stickers follow in a separate message.</small>
         </label>
         <label class="full-width">
           Keywords and replies
@@ -331,7 +332,7 @@ function capabilitySettings(
                   <span>${escapeHtml(name)}</span>
                 </button>`).join("")}
             </div>` : `<small>No stickers saved for this account yet.</small>`}
-          <small>With this assist enabled, send a sticker to yourself and reply with <code>!sticker party</code>. Refresh to see it here. Delete it with <code>!unsticker party</code>. Missing stickers are skipped. The prefix arrives in a separate message before the sticker.</small>
+          <small>With this assist enabled, send a sticker to yourself and reply with <code>!sticker party</code>. Refresh to see it here. Delete it with <code>!unsticker party</code>. Missing stickers are skipped.</small>
         </fieldset>
       </div>`;
   }

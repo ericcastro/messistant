@@ -173,7 +173,11 @@ export const interjectionsCapability: Capability = {
     const prefix = String(settings.replyPrefix || interjectionPrefix);
     const body = event.body.normalize().toLowerCase();
     const marker = prefix.normalize().toLowerCase();
-    if (body === marker || body.startsWith(marker + " ")) return;
+    if (
+      body === marker ||
+      body.startsWith(marker + "\n") ||
+      body.startsWith(marker + " ")
+    ) return;
     const rotationChat = event.chatType === "self" ? accountId : chatId;
     for (const [keyword, replies] of parseRules(String(settings.rules ?? ""))) {
       const literal = keyword.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -204,7 +208,7 @@ export const interjectionsCapability: Capability = {
           await raw.reply(prefix);
           await raw.reply(media, chatId, { sendMediaAsSticker: true });
         } else {
-          await raw.reply(`${prefix} ${reply}`);
+          await raw.reply(`${prefix}\n${reply}`);
         }
         database.setInterjectionPosition(
           accountId,

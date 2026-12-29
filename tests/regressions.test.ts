@@ -489,13 +489,13 @@ describe("Interjections", () => {
         directChatIds: ["me@c.us"],
       });
       await send("dance", self);
-      await send("🗯️ Messistant Interjection: 🕺", self);
+      await send("🗯️ Messistant Interjection:\n🕺", self);
       await send("🗯️ Messistant Interjection:", self);
       await send("!stt", self);
       await send("dance", { ...self, chatId: "me@c.us" });
       expect(reply.mock.calls).toEqual([
-        ["🗯️ Messistant Interjection: 🕺"],
-        ["🗯️ Messistant Interjection: 💃"],
+        ["🗯️ Messistant Interjection:\n🕺"],
+        ["🗯️ Messistant Interjection:\n💃"],
       ]);
     } finally {
       cleanup();
@@ -503,9 +503,9 @@ describe("Interjections", () => {
   });
 
   it.each([
-    ["incoming", ["Dance! first"]],
-    ["outgoing", ["Dance! first"]],
-    ["both", ["Dance! first", "Dance! second"]],
+    ["incoming", ["Dance!\nfirst"]],
+    ["outgoing", ["Dance!\nfirst"]],
+    ["both", ["Dance!\nfirst", "Dance!\nsecond"]],
   ] as const)("filters direct and group messages in %s mode", async (mode, expected) => {
     const { cleanup, reply, send, enable } = setup();
     try {
@@ -514,7 +514,7 @@ describe("Interjections", () => {
       await send("dance", { ...outgoing, chatId: "other@g.us" });
       await send("dance", { ...outgoing, chatType: "status" });
       await send("!conj dance", outgoing);
-      await send("Dance! first", outgoing);
+      await send("Dance!\nfirst", outgoing);
       await send("Dance!", outgoing);
       expect(reply).not.toHaveBeenCalled();
       for (const chat of [
@@ -550,7 +550,7 @@ describe("Interjections", () => {
       await send("dance");
       expect(reply.mock.calls).toEqual(
         ["🕺", "💃", "🕺", "hola", "🕺"].map((text) => [
-          `🗯️ Messistant Interjection: ${text}`,
+          `🗯️ Messistant Interjection:\n${text}`,
         ]),
       );
     } finally {
@@ -684,11 +684,11 @@ describe("Interjections", () => {
         ],
       ]);
       await send("dance");
-      expect(reply).toHaveBeenLastCalledWith("Hey! yay");
+      expect(reply).toHaveBeenLastCalledWith("Hey!\nyay");
       await send("!unsticker party", self);
       expect(database.stickerNames("me@c.us")).toEqual([]);
       await send("dance");
-      expect(reply).toHaveBeenLastCalledWith("Hey! yay");
+      expect(reply).toHaveBeenLastCalledWith("Hey!\nyay");
     } finally {
       cleanup();
     }
