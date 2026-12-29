@@ -1,4 +1,4 @@
-import { interjectionPrefix, parseRules } from "../capabilities/interjections.js";
+import { interjectionPrefix, parseRules, triggerDirection, triggerOptions } from "../capabilities/interjections.js";
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
@@ -515,9 +515,15 @@ export async function createWebServer(
     const capabilitySettings = { ...existing.settings };
     if (parameters.id === "interjections") {
       const rules = formString(body, "rules").trim();
+      const triggerOn = body.triggerOn === undefined
+        ? triggerDirection(existing.settings.triggerOn)
+        : formString(body, "triggerOn");
       try {
         if (!["disabled", "allowlist", "everyone"].includes(accessMode)) {
-          throw new Error("Choose an incoming chat policy.");
+          throw new Error("Choose a chat policy.");
+        }
+        if (!Object.hasOwn(triggerOptions, triggerOn)) {
+          throw new Error("Choose which messages trigger interjections.");
         }
         parseRules(rules);
       } catch (error) {
@@ -527,6 +533,7 @@ export async function createWebServer(
           { selected: parameters.id },
         );
       }
+      capabilitySettings.triggerOn = triggerOn;
       capabilitySettings.rules = rules;
       capabilitySettings.replyPrefix = formString(body, "replyPrefix").trim() || interjectionPrefix;
     }

@@ -1,4 +1,4 @@
-import { interjectionPrefix } from "../capabilities/interjections.js";
+import { interjectionPrefix, triggerDirection, triggerOptions } from "../capabilities/interjections.js";
 import type {
   AccessGroup,
   AuthenticatedSession,
@@ -298,9 +298,18 @@ function capabilitySettings(
   stickerNames: string[],
 ): string {
   if (capability.definition.id === "interjections") {
-    const { replyPrefix, rules } = capability.configuration.settings;
+    const { replyPrefix, rules, triggerOn } = capability.configuration.settings;
     return `
       <div class="field-grid capability-settings">
+        <label class="full-width">
+          Trigger on
+          <select name="triggerOn">
+            ${Object.entries(triggerOptions).map(([value, label]) =>
+              `<option value="${value}"${selected(triggerDirection(triggerOn) === value)}>${escapeHtml(label)}</option>`
+            ).join("")}
+          </select>
+          <small>Applies to direct and group chats. An allowed self-chat works in every mode.</small>
+        </label>
         <label class="full-width">
           Reply prefix
           <input name="replyPrefix" value="${escapeHtml(replyPrefix || interjectionPrefix)}">

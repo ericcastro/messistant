@@ -460,12 +460,12 @@ describe("Interjections", () => {
           ...overrides,
         }),
       );
-    const enable = (rules: string, replyPrefix?: string) =>
+    const enable = (rules: string, replyPrefix?: string, triggerOn?: string) =>
       database.updateCapability({
         ...interjectionsCapability.defaults,
         enabled: true,
         directChatIds: ["a@g.us", "b@c.us"],
-        settings: { rules, replyPrefix },
+        settings: { rules, replyPrefix, triggerOn },
       });
     return { database, cleanup, reply, send, enable };
   }
@@ -497,6 +497,36 @@ describe("Interjections", () => {
         ["🗯️ Messistant Interjection: 🕺"],
         ["🗯️ Messistant Interjection: 💃"],
       ]);
+    } finally {
+      cleanup();
+    }
+  });
+
+  it.each([
+    ["incoming", ["Dance! first"]],
+    ["outgoing", ["Dance! first"]],
+    ["both", ["Dance! first", "Dance! second"]],
+  ] as const)("filters direct and group messages in %s mode", async (mode, expected) => {
+    const { cleanup, reply, send, enable } = setup();
+    try {
+      enable("dance = first | second", "Dance!", mode);
+      const outgoing = { fromMe: true, direction: "outgoing" } as const;
+      await send("dance", { ...outgoing, chatId: "other@g.us" });
+      await send("dance", { ...outgoing, chatType: "status" });
+      await send("!conj dance", outgoing);
+      await send("Dance! first", outgoing);
+      await send("Dance!", outgoing);
+      expect(reply).not.toHaveBeenCalled();
+      for (const chat of [
+        { chatType: "direct", chatId: "b@c.us" },
+        { chatType: "group", chatId: "a@g.us" },
+      ] as const) {
+        reply.mockClear();
+        await send("dance", { ...chat, ...outgoing });
+        expect(reply).toHaveBeenCalledTimes(mode === "incoming" ? 0 : 1);
+        await send("dance", chat);
+        expect(reply.mock.calls).toEqual(expected.map(text => [text]));
+      }
     } finally {
       cleanup();
     }

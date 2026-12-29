@@ -132,7 +132,8 @@ describe("admin server", () => {
 
     expect(capabilitiesResponse.body).toContain("🗯️ Messistant Interjection:");
     const csrf = capabilitiesResponse.body.match(/name="csrf" value="([^"]+)"/)?.[1] ?? "";
-    const saveRules = (rules: string) => server.inject({
+    expect(capabilitiesResponse.body).toContain('<option value="both" selected>');
+    const saveRules = (rules: string, triggerOn = "outgoing") => server.inject({
       method: "POST",
       url: "/capabilities/interjections",
       headers: {
@@ -140,12 +141,16 @@ describe("admin server", () => {
         "content-type": "application/x-www-form-urlencoded",
       },
       payload: new URLSearchParams({
-        csrf, rules, accessMode: "allowlist", replyPrefix: "  Hey! ", enabled: "true",
+        csrf, rules, triggerOn, accessMode: "allowlist", replyPrefix: "  Hey! ", enabled: "true",
       }).toString(),
     });
     expect((await saveRules("dance = 🕺 | 💃")).headers.location).toContain("saved=");
     expect((await saveRules("dance = 🕺 | ")).headers.location).toContain("error=");
+    expect((await saveRules("dance = 💃", "invalid")).headers.location).toContain("error=");
+    const updated = await server.inject({ url: "/capabilities?selected=interjections", headers });
+    expect(updated.body).toContain('<option value="outgoing" selected>');
     expect(database.getCapability("interjections")?.settings).toEqual({
+      triggerOn: "outgoing",
       replyPrefix: "Hey!", rules: "dance = 🕺 | 💃",
     });
     await server.close();

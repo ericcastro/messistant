@@ -172,8 +172,11 @@ good morning = ☀️ | Morning! | sticker:coffee
 ```
 
 The first matching rule wins. Matching ignores case and looks for whole
-words or phrases, so “Let's dance!” matches and “dancer” doesn't. In
-direct and group chats, only incoming text qualifies. To test privately,
+words or phrases, so “Let's dance!” matches and “dancer” doesn't. Use
+**Trigger on** to choose incoming messages, your outgoing messages, or
+both in eligible direct and group chats. New setups default to both.
+Existing setups keep incoming only until you change and save the setting.
+Both directions share the same rotation. To test privately in any mode,
 allowlist **You (self chat)** and send yourself `dance` twice. The all-chats
 policy includes self-chat too. Messages starting with `!` are excluded from
 keyword matching. Each chat and keyword has its own

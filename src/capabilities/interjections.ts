@@ -6,6 +6,17 @@ import { isCapabilityAuthorized } from "./access.js";
 import type { Capability, CapabilityContext } from "./types.js";
 
 export const interjectionPrefix = "🗯️ Messistant Interjection:";
+export const triggerOptions = {
+  incoming: "Incoming only",
+  outgoing: "Outgoing only (my messages)",
+  both: "Both incoming and outgoing",
+};
+
+// Existing configurations predate outgoing triggers.
+export function triggerDirection(value: unknown) {
+  return value === "both" || value === "outgoing" ? value : "incoming";
+}
+
 const stickerName = /^[a-z0-9_-]{1,48}$/i;
 const command = /^!(sticker|unsticker)(?:\s+(.+))?$/i;
 
@@ -86,13 +97,13 @@ export const interjectionsCapability: Capability = {
     id: "interjections",
     name: "Interjections",
     description:
-      "Reply to incoming text in direct and group chats. Select your self-chat to test keywords there.",
+      "Reply to keywords in direct and group chats. Select your self-chat to test keywords there.",
     triggerLabel: "🗯️ Keywords",
     enabled: false,
     accessMode: "allowlist",
     groupIds: [],
     directChatIds: [],
-    settings: { replyPrefix: interjectionPrefix, rules: "" },
+    settings: { replyPrefix: interjectionPrefix, rules: "", triggerOn: "both" },
   },
   matches(event) {
     if (!event.accountId || event.messageType !== "chat") return false;
@@ -104,7 +115,6 @@ export const interjectionsCapability: Capability = {
       );
     }
     return (
-      !event.fromMe &&
       (event.chatType === "direct" || event.chatType === "group") &&
       !event.chatId.endsWith("@newsletter") &&
       !event.body.trimStart().startsWith("!")
@@ -124,10 +134,23 @@ export const interjectionsCapability: Capability = {
         ].some((id) => allowed.has(id));
       }
     }
+    if (event.chatType !== "self") {
+      const direction = triggerDirection(config.settings.triggerOn);
+      if (
+        direction !== "both" &&
+        direction !== (event.fromMe ? "outgoing" : "incoming")
+      ) {
+        return false;
+      }
+    }
     return isCapabilityAuthorized(config, event, database);
   },
   async execute(event, context) {
-    if (event.fromMe && command.test(event.body.trim()))
+    if (
+      event.chatType === "self" &&
+      event.fromMe &&
+      command.test(event.body.trim())
+    )
       return manageSticker(event, context);
     const {
       database,
