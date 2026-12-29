@@ -1,4 +1,4 @@
-import type { Message } from "whatsapp-web.js";
+import type { Chat, Message } from "whatsapp-web.js";
 
 export type ChatType = "self" | "direct" | "group" | "broadcast" | "status";
 
@@ -18,7 +18,7 @@ export interface NormalizedMessageEvent {
   voiceSeconds: number;
   hasMedia: boolean;
   recentMessages: Message[];
-  resolveSticker?: (id: string) => Promise<Message | null>;
+  sendMessage: Chat["sendMessage"];
   raw: Message;
 }
 

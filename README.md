@@ -189,26 +189,21 @@ reply to “dance”.
 🕺
 ```
 
-### Save a sticker
+### Manage stickers
 
-1. Send the sticker to your WhatsApp self-chat.
-2. Reply directly to that sticker with `!sticker coffee` or `!sticker :coffee:`.
-   Both save it as `sticker:coffee`. Names can use
-   1–48 ASCII letters, digits, underscores or hyphens. Reusing a name
-   replaces its sticker.
-3. Refresh Interjections, put the cursor on a rule, and click the sticker
-   preview to append `sticker:coffee` to its rotation. Save the assist. The prefix is sent separately immediately before the sticker.
+1. While WhatsApp is connected, open **Interjections → Import a WebP sticker**.
+2. Choose a WebP file up to 512 KB. Enter a name such as `coffee` using
+   1–48 ASCII letters, digits, underscores or hyphens. Click **Import sticker**.
+3. Put the cursor on a rule and click the preview to add `sticker:coffee`
+   to its rotation. Save the assist.
 
-If WhatsApp cannot download the sticker, Messistant can save a link to
-the original self-chat message and forward it on a match. Keep that
-message in your self-chat. The picker shows **Linked** in place of a
-preview. Missing or deleted sources are skipped.
+Interjections send ordinary messages without quoting the trigger. For
+stickers, the prefix arrives as a separate message before the sticker.
 
-For an independent copy with a preview, use **Import a WebP sticker** in
-the admin panel while WhatsApp is connected. Choose a WebP up to 512 KB
-and use the same name to replace a link. Files and links are saved in
-SQLite per account. Remove either with `!unsticker coffee` in self-chat
-while the assist is enabled. No OpenAI key is needed.
+Imports are stored locally in SQLite per account. Reuse a name to replace
+a sticker or click **Delete** below its preview and confirm. Deleting a
+sticker takes effect immediately. Rules keep the name and skip it until a
+WebP with that name is imported. No OpenAI key is needed.
 
 ## Commands
 

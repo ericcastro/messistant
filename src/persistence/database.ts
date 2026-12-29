@@ -148,13 +148,6 @@ export class MessistantDatabase {
         PRIMARY KEY (account_id, name)
       );
 
-      CREATE TABLE IF NOT EXISTS sticker_links (
-        account_id TEXT NOT NULL,
-        name TEXT NOT NULL,
-        message_id TEXT NOT NULL,
-        PRIMARY KEY (account_id, name)
-      );
-
       CREATE TABLE IF NOT EXISTS interjection_positions (
         account_id TEXT NOT NULL,
         chat_id TEXT NOT NULL,
@@ -468,57 +461,24 @@ export class MessistantDatabase {
   }
 
   saveSticker(account: string, name: string, webp: Buffer): void {
-    this.#database.transaction(() => {
-      this.#database
-        .prepare("INSERT OR REPLACE INTO stickers VALUES (?, ?, ?)")
-        .run(account, name, webp);
-      this.#database
-        .prepare("DELETE FROM sticker_links WHERE account_id = ? AND name = ?")
-        .run(account, name);
-    })();
-  }
-
-  linkSticker(account: string, name: string, messageId: string): boolean {
-    // A failed download should never replace a working local copy.
-    return (
-      this.#database
-        .prepare(
-          `INSERT OR REPLACE INTO sticker_links
-       SELECT ?, ?, ? WHERE NOT EXISTS
-       (SELECT 1 FROM stickers WHERE account_id = ? AND name = ?)`,
-        )
-        .run(account, name, messageId, account, name).changes > 0
-    );
-  }
-
-  stickerMessageId(account: string, name: string): string | undefined {
-    return this.#database
-      .prepare(
-        "SELECT message_id FROM sticker_links WHERE account_id = ? AND name = ?",
-      )
-      .pluck()
-      .get(account, name) as string | undefined;
+    this.#database
+      .prepare("INSERT OR REPLACE INTO stickers VALUES (?, ?, ?)")
+      .run(account, name, webp);
   }
 
   deleteSticker(account: string, name: string): boolean {
     return (
       this.#database
         .prepare("DELETE FROM stickers WHERE account_id = ? AND name = ?")
-        .run(account, name).changes > 0 ||
-      this.#database
-        .prepare("DELETE FROM sticker_links WHERE account_id = ? AND name = ?")
         .run(account, name).changes > 0
     );
   }
 
-  listStickers(account: string): { name: string; linked: boolean }[] {
-    const rows = this.#database
-      .prepare(
-        `SELECT name, 0 AS linked FROM stickers WHERE account_id = ?
-        UNION ALL SELECT name, 1 AS linked FROM sticker_links WHERE account_id = ? ORDER BY name`,
-      )
-      .all(account, account) as { name: string; linked: number }[];
-    return rows.map(({ name, linked }) => ({ name, linked: Boolean(linked) }));
+  stickerNames(account: string): string[] {
+    return this.#database
+      .prepare("SELECT name FROM stickers WHERE account_id = ? ORDER BY name")
+      .pluck()
+      .all(account) as string[];
   }
 
   getSticker(account: string, name: string): Buffer | undefined {

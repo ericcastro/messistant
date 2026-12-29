@@ -477,6 +477,18 @@ export async function createWebServer(
     return { name };
   });
 
+  app.delete<{ Params: { name: string } }>("/api/stickers/:name", async (request, reply) => {
+    if (!requireCsrf(request, reply, auth)) return reply;
+    const { accountId, phase } = whatsapp.getStatus();
+    if (!accountId || phase !== "ready") {
+      return reply.code(409).send({ error: "Connect WhatsApp before deleting stickers." });
+    }
+    if (!database.deleteSticker(accountId, request.params.name)) {
+      return reply.code(404).send({ error: "Sticker unavailable." });
+    }
+    return reply.code(204).send();
+  });
+
   app.get<{ Params: { name: string } }>("/api/stickers/:name", async (request, reply) => {
     if (!requireApiSession(request, reply, auth)) return reply;
     const account = whatsapp.getStatus().accountId;
@@ -493,7 +505,7 @@ export async function createWebServer(
       renderCapabilities({
         session,
         capabilities: capabilityViews(capabilities, database),
-        stickers: database.listStickers(account),
+        stickers: database.stickerNames(account),
         groups: database.listAccessGroups(),
         chats: await whatsapp.listChats(configuredChatIds(database)),
         ...(queryValue(request, "selected")

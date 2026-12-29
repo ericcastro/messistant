@@ -82,8 +82,8 @@ function layout(input: {
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="color-scheme" content="dark">
     <title>${escapeHtml(input.title)} · messistant</title>
-    <link rel="stylesheet" href="/assets/app.css?v=sticker-links">
-    <script src="/assets/app.js?v=sticker-links" defer></script>
+    <link rel="stylesheet" href="/assets/app.css?v=webp-picker">
+    <script src="/assets/app.js?v=webp-picker" defer></script>
   </head>
   <body>
     ${navigation}
@@ -295,7 +295,7 @@ export function renderDashboard(input: {
 
 function capabilitySettings(
   capability: CapabilityView,
-  stickers: { name: string; linked: boolean }[],
+  stickers: string[],
 ): string {
   if (capability.definition.id === "interjections") {
     const { replyPrefix, rules, triggerOn } = capability.configuration.settings;
@@ -322,24 +322,24 @@ function capabilitySettings(
         </label>
         <fieldset class="full-width">
           <legend>Saved stickers</legend>
-          <small>Place the cursor on a rule, then choose a sticker. Linked stickers use the original self-chat message.</small>
+          <small>Place the cursor on a rule, then choose a sticker. Missing stickers are skipped in rotations.</small>
           <div class="sticker-picker">
-            ${stickers.map(({name, linked}) => `
+            ${stickers.map((name) => `
               <button type="button" class="sticker-choice" data-sticker="${escapeHtml(name)}"
                 aria-label="Add sticker ${escapeHtml(name)}" title="${escapeHtml(name)}">
-                ${linked ? '<strong>Linked</strong>' : `<img src="/api/stickers/${encodeURIComponent(name)}" alt="" loading="lazy" width="80" height="80">`}
+                <img src="/api/stickers/${encodeURIComponent(name)}" alt="" loading="lazy" width="80" height="80">
                 <span>${escapeHtml(name)}</span>
               </button>`).join("")}
           </div>
           <details data-sticker-import>
             <summary>Import a WebP sticker</summary>
-            <small>Up to 512 KB. Use the same name to replace a linked sticker with a local copy.</small>
+            <small>Up to 512 KB. Reuse a name to replace a sticker.</small>
             <label>Sticker name<input data-sticker-name placeholder="party" maxlength="48"></label>
             <input type="file" accept="image/webp,.webp" aria-label="WebP sticker file">
             <button type="button" class="button secondary">Import sticker</button>
             <small role="status"></small>
           </details>
-          <small>With this assist enabled, send a sticker to yourself and reply with <code>!sticker party</code>. Refresh to see it here. Delete it with <code>!unsticker party</code>. Missing stickers are skipped.</small>
+          <small data-sticker-feedback role="status"></small>
         </fieldset>
       </div>`;
   }
@@ -426,7 +426,7 @@ function assistGuide(definition: CapabilityDefaults): string {
 export function renderCapabilities(input: {
   session: AuthenticatedSession;
   capabilities: CapabilityView[];
-  stickers: { name: string; linked: boolean }[];
+  stickers: string[];
   groups: AccessGroup[];
   chats: KnownChat[];
   flash?: string | undefined;

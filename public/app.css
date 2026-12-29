@@ -1065,9 +1065,23 @@ textarea:focus {
   display: none;
 }
 
-.sticker-choice strong {
-  line-height: 80px;
-  color: var(--sky);
+.sticker-item {
+  display: grid;
+  min-width: 0;
+}
+
+.sticker-delete {
+  padding: 0.45rem;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  font-size: 0.76rem;
+}
+
+.sticker-delete:hover,
+.sticker-delete:focus-visible {
+  color: var(--red);
 }
 
 [data-sticker-import] {

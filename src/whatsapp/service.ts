@@ -296,7 +296,8 @@ export class WhatsAppService {
   }
 
   async #onMessage(message: whatsappWeb.Message): Promise<void> {
-    if (!this.#handler) {
+    const client = this.#client;
+    if (!this.#handler || !client) {
       return;
     }
 
@@ -379,10 +380,7 @@ export class WhatsAppService {
       voiceSeconds: Number(message.duration ?? 0),
       hasMedia: message.hasMedia,
       recentMessages,
-      resolveSticker: async (id) => {
-        if (!this.#client || this.#status.accountId !== accountId) return null;
-        return this.#client.getMessageById(id);
-      },
+      sendMessage: (content, options) => client.sendMessage(chatId, content, options),
       raw: message,
     });
   }

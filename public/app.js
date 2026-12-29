@@ -167,8 +167,44 @@ if (capabilityTabs) {
   });
 }
 
+function addStickerDeleteButton(choice) {
+  const name = choice.dataset.sticker;
+  const item = document.createElement("div");
+  item.className = "sticker-item";
+  const remove = document.createElement("button");
+  remove.type = "button";
+  remove.className = "sticker-delete";
+  remove.textContent = "Delete";
+  remove.setAttribute("aria-label", `Delete sticker ${name}`);
+  choice.replaceWith(item);
+  item.append(choice, remove);
+  remove.addEventListener("click", async () => {
+    if (!window.confirm(`Delete sticker:${name}? Rules using it will skip this sticker.`)) return;
+    const feedback = remove.form.querySelector("[data-sticker-feedback]");
+    remove.disabled = true;
+    try {
+      const response = await fetch(`/api/stickers/${encodeURIComponent(name)}`, {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ csrf: remove.form.elements.csrf.value }),
+      });
+      if (!response.ok) {
+        feedback.textContent = (await response.json()).error || "Sticker deletion failed.";
+        return;
+      }
+      item.remove();
+      feedback.textContent = `Deleted sticker:${name}.`;
+    } catch {
+      feedback.textContent = "Deletion failed. Check your admin session.";
+    } finally {
+      remove.disabled = false;
+    }
+  });
+}
+
 const picker = document.querySelector(".sticker-picker");
 if (picker) {
+  picker.querySelectorAll("[data-sticker]").forEach(addStickerDeleteButton);
   picker.addEventListener("click", (event) => {
     const choice = event.target.closest("[data-sticker]");
     if (!choice) return;
@@ -248,7 +284,11 @@ if (importer && picker) {
       const label = document.createElement("span");
       label.textContent = name;
       choice.replaceChildren(image, label);
-      if (!existing) picker.append(choice);
+      if (!existing) {
+        picker.append(choice);
+        addStickerDeleteButton(choice);
+      }
+      button.form.querySelector("[data-sticker-feedback]").textContent = "";
       choice.focus();
       nameInput.value = "";
       fileInput.value = "";
