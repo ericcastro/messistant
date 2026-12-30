@@ -1,4 +1,4 @@
-import { interjectionPrefix, triggerDirection, triggerOptions } from "../capabilities/interjections.js";
+import { interjectionPrefix, interjectionSets, triggerOptions } from "../capabilities/interjections.js";
 import type {
   AccessGroup,
   AuthenticatedSession,
@@ -82,8 +82,8 @@ function layout(input: {
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="color-scheme" content="dark">
     <title>${escapeHtml(input.title)} · messistant</title>
-    <link rel="stylesheet" href="/assets/app.css?v=webp-picker">
-    <script src="/assets/app.js?v=webp-picker" defer></script>
+    <link rel="stylesheet" href="/assets/app.css?v=sets1">
+    <script src="/assets/app.js?v=sets1" defer></script>
   </head>
   <body>
     ${navigation}
@@ -293,35 +293,11 @@ export function renderDashboard(input: {
   });
 }
 
-function capabilitySettings(
-  capability: CapabilityView,
-  stickers: string[],
-): string {
-  if (capability.definition.id === "interjections") {
-    const { replyPrefix, rules, triggerOn } = capability.configuration.settings;
-    return `
+function stickerPicker(stickers: string[]): string {
+  return `
       <div class="field-grid capability-settings">
-        <label class="full-width">
-          Trigger on
-          <select name="triggerOn">
-            ${Object.entries(triggerOptions).map(([value, label]) =>
-              `<option value="${value}"${selected(triggerDirection(triggerOn) === value)}>${escapeHtml(label)}</option>`
-            ).join("")}
-          </select>
-          <small>Applies to direct and group chats. An allowed self-chat works in every mode.</small>
-        </label>
-        <label class="full-width">
-          Reply prefix
-          <input name="replyPrefix" value="${escapeHtml(replyPrefix || interjectionPrefix)}">
-          <small>Text and emoji start on the next line automatically. Stickers follow in a separate message.</small>
-        </label>
-        <label class="full-width">
-          Keywords and replies
-          <textarea name="rules" rows="6" placeholder="dance = 🕺 | 💃 | sticker:party">${escapeHtml(rules ?? "")}</textarea>
-          <small>One rule per line, e.g. <code>dance = 🕺 | 💃</code>. The first matching word or phrase wins, ignoring case. Replies rotate in order per chat.</small>
-        </label>
         <fieldset class="full-width">
-          <legend>Saved stickers</legend>
+          <legend>Shared stickers</legend>
           <small>Place the cursor on a rule, then choose a sticker. Missing stickers are skipped in rotations.</small>
           <div class="sticker-picker">
             ${stickers.map((name) => `
@@ -341,6 +317,33 @@ function capabilitySettings(
           </details>
           <small data-sticker-feedback role="status"></small>
         </fieldset>
+      </div>`;
+}
+
+function capabilitySettings(capability: CapabilityView): string {
+  if (capability.definition.id === "interjections") {
+    const { rules, triggerOn, replyPrefix } = interjectionSets(capability.configuration)[0] ?? {};
+    return `
+      <div class="field-grid capability-settings">
+        <label class="full-width">
+          Trigger on
+          <select name="triggerOn">
+            ${Object.entries(triggerOptions).map(([value, label]) =>
+              `<option value="${value}"${selected(triggerOn === value)}>${escapeHtml(label)}</option>`
+            ).join("")}
+          </select>
+          <small>Applies to direct and group chats. An allowed self-chat works in every mode.</small>
+        </label>
+        <label class="full-width">
+          Set prefix (optional)
+          <input name="setPrefix" value="${escapeHtml(replyPrefix ?? "")}" placeholder="Use default prefix">
+          <small>Text and emoji start on the next line automatically. Stickers follow in a separate message.</small>
+        </label>
+        <label class="full-width">
+          Keywords and replies
+          <textarea name="rules" rows="6" placeholder="dance = 🕺 | 💃 | sticker:party">${escapeHtml(rules ?? "")}</textarea>
+          <small>One rule per line. Use <code>* = I’m away | I’ll reply later</code> for every eligible message, including media. Each match advances the rotation in that chat. Put * last for a fallback.</small>
+        </label>
       </div>`;
   }
   if (capability.definition.id !== "voice-transcription") {
@@ -460,7 +463,9 @@ export function renderCapabilities(input: {
     })
     .join("");
   const cards = input.capabilities
-    .map(({ definition, configuration }) => {
+    .map(({ definition, configuration: master }) => {
+      const sets = definition.id === "interjections" ? interjectionSets(master) : null;
+      const configuration = sets?.[0] ?? master;
       const active = definition.id === selectedCapabilityId;
       const voiceTranscription = definition.id === "voice-transcription";
       const unknownChatIds = configuration.directChatIds.filter(
@@ -488,12 +493,33 @@ export function renderCapabilities(input: {
                 <p>${escapeHtml(definition.description)}</p>
               </div>
               <label class="switch">
-                <input type="checkbox" name="enabled" value="true"${checked(configuration.enabled)}>
-                <span>Enabled</span>
+                <input type="checkbox" name="enabled" value="true"${checked(master.enabled)}>
+                <span>${sets ? "Master switch" : "Enabled"}</span>
               </label>
             </div>
 
             ${assistGuide(definition)}
+            ${sets ? `
+              <label>Default reply prefix
+                <input name="replyPrefix" value="${escapeHtml(master.settings.replyPrefix || interjectionPrefix)}">
+              </label>
+              <input type="hidden" data-initial-sets value="${escapeHtml(JSON.stringify(sets))}">
+              <div class="sets-heading"><h3>Interjection sets</h3>
+                <button class="button secondary small" type="button" data-set-add>+ New set</button>
+              </div>
+              <p class="fine-print">First matching rule wins, from top to bottom. Put an away set last to let specific replies go first.</p>
+              <div data-set-list></div>
+              <div data-set-editor>
+              <div class="field-grid">
+                <label>Set name<input name="setName"></label>
+                <label class="switch"><input type="checkbox" name="setEnabled"> Enable this set</label>
+              </div>
+              <div class="set-actions">
+                <button type="button" class="button secondary small" data-set-copy>Duplicate</button>
+                <button type="button" class="button secondary small" data-set-up>Move up</button>
+                <button type="button" class="button secondary small" data-set-down>Move down</button>
+                <button type="button" class="button danger small" data-set-delete>Delete set</button>
+              </div>` : ""}
 
             <div class="field-grid">
               <label>
@@ -502,7 +528,6 @@ export function renderCapabilities(input: {
                   ${
                     definition.id === "interjections"
                       ? `
-                        <option value="disabled"${selected(configuration.accessMode === "disabled")}>Disabled</option>
                         <option value="allowlist"${selected(configuration.accessMode === "allowlist")}>Allowlist only</option>
                         <option value="everyone"${selected(configuration.accessMode === "everyone")}>All direct and group chats + self-chat</option>`
                       : voiceTranscription
@@ -563,15 +588,17 @@ export function renderCapabilities(input: {
               </label>
             </div>
 
-            ${capabilitySettings({ definition, configuration }, input.stickers)}
+            ${capabilitySettings({ definition, configuration: master })}
+            ${sets ? `</div>${stickerPicker(input.stickers)}
+              <p role="alert" data-set-error hidden></p>` : ""}
 
             <div class="form-footer">
               <span class="fine-print">${
                 voiceTranscription
                   ? "The allowlist controls automatic transcription. !stt remains owner-only and works anywhere while this assist is enabled."
-                  : "Policy and allowlists apply only to this assist."
+                  : sets ? "Save to apply changes to all sets." : "Policy and allowlists apply only to this assist."
               }</span>
-              <button class="button primary" type="submit">Save assist</button>
+              <button class="button primary" type="submit">${sets ? "Save all sets" : "Save assist"}</button>
             </div>
           </form>
         </article>`;

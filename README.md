@@ -162,32 +162,44 @@ running accidentally inside somebody else’s conversation.
 
 ## Interjections
 
-In **Assists → Interjections**, enable the assist, select chats or access
-groups, and save. It starts disabled with an empty allowlist. Add one rule
-per line and separate replies with `|`.
+In **Assists → Interjections**, the master switch controls all sets. The
+first startup after upgrading moves the previous configuration into
+**Default**, keeping its audience, direction, prefix and rotation positions.
+The original enabled switch becomes the master switch. An access policy
+of Disabled leaves Default off.
+
+Choose **New set** or **Duplicate** to create a disabled set. Give it a
+name, select an audience (individual chats, reusable access groups, or
+everyone), and choose incoming, outgoing or both. An allowed self-chat
+works in every direction for testing. Leave the set prefix blank to inherit
+the shared one. Text starts on the line below the prefix.
+
+Enter one rule per line. Separate responses with `|`.
 
 ```text
 dance = 🕺 | 💃
 good morning = ☀️ | Morning! | sticker:coffee
 ```
 
-The first matching rule wins. Matching ignores case and looks for whole
-words or phrases, so “Let's dance!” matches and “dancer” doesn't. Use
-**Trigger on** to choose incoming messages, your outgoing messages, or
-both in eligible direct and group chats. New setups default to both.
-Existing setups keep incoming only until you change and save the setting.
-Both directions share the same rotation. To test privately in any mode,
-allowlist **You (self chat)** and send yourself `dance` twice. The all-chats
-policy includes self-chat too. Messages starting with `!` are excluded from
-keyword matching. Each chat and keyword has its own
-rotation that survives restarts. Enter just the prefix in **Reply prefix**.
-Text and emoji automatically start on the next line, as in the first
-reply to “dance”.
+For an away set, select **Incoming only** and use a wildcard on its own
+as the keyword.
 
 ```text
-🗯️ Messistant Interjection:
-🕺
+* = Estoy sin el teléfono. Te respondo más tarde. | Estoy desconectado por un rato. Te escribo cuando vuelva.
 ```
+
+Every eligible message, including a sticker or voice note, advances the
+wildcard rotation. There is no cooldown. Commands starting with `!`,
+status updates, broadcasts and system events are excluded.
+
+Sets run from top to bottom. Within each enabled set, the first matching
+rule wins. Place an away set last for a fallback. Only one rule runs per
+message. Keywords match whole words or phrases regardless of case.
+Rotations are independent per account, set, chat and rule. Reordering,
+renaming or pausing a set preserves its position. Duplicates start fresh.
+
+Turn on **Enable this set** and the **Master switch**, then **Save all sets**.
+Deleting a set leaves shared stickers intact.
 
 ### Manage stickers
 

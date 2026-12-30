@@ -548,6 +548,11 @@ export class MessistantDatabase {
 
     for (const capability of this.listCapabilities()) {
       if (capability.groupIds.includes(id)) {
+        if (capability.id === "interjections" && Array.isArray(capability.settings.sets)) {
+          for (const set of capability.settings.sets) {
+            set.groupIds = set.groupIds.filter((groupId: string) => groupId !== id);
+          }
+        }
         this.updateCapability({
           ...capability,
           groupIds: capability.groupIds.filter((groupId) => groupId !== id),
@@ -556,7 +561,7 @@ export class MessistantDatabase {
     }
   }
 
-  resolveAllowedChatIds(configuration: CapabilityConfiguration): Set<string> {
+  resolveAllowedChatIds(configuration: Pick<CapabilityConfiguration, "directChatIds" | "groupIds">): Set<string> {
     const allowed = new Set(configuration.directChatIds);
     const groupsById = new Map(
       this.listAccessGroups().map((group) => [group.id, group]),

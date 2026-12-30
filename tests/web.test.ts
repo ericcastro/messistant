@@ -152,25 +152,28 @@ describe("admin server", () => {
     expect((await remove("coffee", csrf)).statusCode).toBe(204);
     expect(database.getSticker("me@c.us", "coffee")).toBeUndefined();
     expect((await server.inject({ url: "/api/stickers/coffee", headers })).statusCode).toBe(404);
+    const set = { id: "default", name: "Default", enabled: true, accessMode: "allowlist", directChatIds: ["a@c.us"], groupIds: [], replyPrefix: "" };
+    const away = { ...set, id: "away", name: "Away", enabled: false, accessMode: "everyone", rules: "* = Later | Soon", triggerOn: "incoming" };
     const saveRules = (rules: string, triggerOn = "outgoing") => server.inject({
       method: "POST",
       url: "/capabilities/interjections",
       headers: {
+        accept: "application/json",
         cookie: Array.isArray(cookie) ? cookie[0] ?? "" : (cookie ?? ""),
         "content-type": "application/x-www-form-urlencoded",
       },
       payload: new URLSearchParams({
-        csrf, rules, triggerOn, accessMode: "allowlist", replyPrefix: "  Hey! ", enabled: "true",
+        csrf, sets: JSON.stringify([{...set, rules, triggerOn}, away]), replyPrefix: "  Hey! ", enabled: "true",
       }).toString(),
     });
-    expect((await saveRules("dance = 🕺 | 💃")).headers.location).toContain("saved=");
-    expect((await saveRules("dance = 🕺 | ")).headers.location).toContain("error=");
-    expect((await saveRules("dance = 💃", "invalid")).headers.location).toContain("error=");
+    expect((await saveRules("dance = 🕺 | 💃")).json()).toEqual({ saved: true });
+    expect((await saveRules("dance = 🕺 | ")).statusCode).toBe(400);
+    expect((await saveRules("dance = 💃", "invalid")).statusCode).toBe(400);
     const updated = await server.inject({ url: "/capabilities?selected=interjections", headers });
     expect(updated.body).toContain('<option value="outgoing" selected>');
     expect(database.getCapability("interjections")?.settings).toEqual({
-      triggerOn: "outgoing",
-      replyPrefix: "Hey!", rules: "dance = 🕺 | 💃",
+      sets: [{...set, triggerOn: "outgoing", rules: "dance = 🕺 | 💃"}, away],
+      replyPrefix: "Hey!",
     });
     await server.close();
   });

@@ -1,4 +1,4 @@
-import { interjectionsCapability } from "../src/capabilities/interjections.js";
+import { interjectionsCapability, interjectionSets, withSets } from "../src/capabilities/interjections.js";
 import pino from "pino";
 import { describe, expect, it, vi } from "vitest";
 import type { Message } from "whatsapp-web.js";
@@ -471,6 +471,122 @@ describe("Interjections", () => {
       });
     return { database, cleanup, reply, send, enable };
   }
+
+  it("migrates existing rules once and keeps the next response", async () => {
+    const { database, cleanup, reply, send, enable } = setup();
+    try {
+      enable("dance = first | second", "Hi", "both");
+      await send("dance");
+      const restart = () =>
+        new CapabilityDispatcher(
+          [interjectionsCapability],
+          database,
+          {} as SettingsService,
+          {} as OpenAiService,
+          pino({ level: "silent" }),
+        );
+      restart();
+      restart();
+      const config = database.getCapability("interjections")!;
+      expect(config.settings.sets).toEqual([
+        expect.objectContaining({
+          id: "default",
+          name: "Default",
+          enabled: true,
+          rules: "dance = first | second",
+          directChatIds: ["a@g.us", "b@c.us"],
+          triggerOn: "both",
+        }),
+      ]);
+      await send("dance");
+      expect(reply.mock.calls).toEqual([["Hi\nfirst"], ["Hi\nsecond"]]);
+    } finally {
+      cleanup();
+    }
+  });
+
+  it("prioritizes enabled sets, isolates audiences and rotates wildcards per chat and set", async () => {
+    const { database, cleanup, reply, send, enable } = setup();
+    try {
+      enable("dance = party");
+      const config = database.getCapability("interjections")!;
+      const first = interjectionSets(config)[0]!;
+      database.saveAccessGroup({
+        id: "team",
+        name: "Team",
+        chatIds: ["a@g.us"],
+      });
+      const away = {
+        ...first,
+        id: "away",
+        name: "Away",
+        directChatIds: [],
+        groupIds: ["team"],
+        rules: "* = later | soon",
+        replyPrefix: "Away",
+      };
+      const other = {
+        ...away,
+        id: "other",
+        accessMode: "everyone" as const,
+        replyPrefix: "",
+        enabled: false,
+      };
+      const save = () =>
+        database.updateCapability(withSets(config, [first, away, other], "Hi"));
+      save();
+      await send("dance");
+      await send("hello");
+      await send("", { messageType: "ptt" });
+      await send("hello", { chatId: "b@c.us", chatType: "direct" });
+      await send("Away\nlater", { fromMe: true });
+      await send("!stats");
+      await send("", { messageType: "revoked" });
+      expect(reply.mock.calls).toEqual([
+        ["Hi\nparty"],
+        ["Away\nlater"],
+        ["Away\nsoon"],
+      ]);
+      other.enabled = true;
+      save();
+      await send("a");
+      away.enabled = false;
+      save();
+      await send("a");
+      await send("b");
+      await send("c", { chatId: "b@c.us", chatType: "direct" });
+      expect(reply.mock.calls.slice(3)).toEqual([
+        ["Away\nlater"],
+        ["Hi\nlater"],
+        ["Hi\nsoon"],
+        ["Hi\nlater"],
+      ]);
+      database.updateCapability({
+        ...database.getCapability("interjections")!,
+        enabled: false,
+      });
+      await send("anything");
+      expect(reply).toHaveBeenCalledTimes(7);
+    } finally {
+      cleanup();
+    }
+  });
+
+  it("ignores outgoing sticker echoes under a wildcard", async () => {
+    const { database, cleanup, reply, send, enable } = setup();
+    try {
+      enable("* = sticker:party", "Hi", "both");
+      database.saveSticker("me@c.us", "party", Buffer.from("abc"));
+      reply
+        .mockResolvedValueOnce(undefined)
+        .mockResolvedValueOnce({ id: { _serialized: "echo" } });
+      await send("anything");
+      await send("", { id: "echo", fromMe: true, messageType: "sticker" });
+      expect(reply).toHaveBeenCalledTimes(2);
+    } finally {
+      cleanup();
+    }
+  });
 
   it("rotates in allowlisted self-chat across WhatsApp IDs without echoing replies", async () => {
     const { database, cleanup, reply, send, enable } = setup();

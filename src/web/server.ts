@@ -1,4 +1,4 @@
-import { interjectionPrefix, parseRules, stickerName, triggerDirection, triggerOptions } from "../capabilities/interjections.js";
+import { parseSets, stickerName, withSets } from "../capabilities/interjections.js";
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
@@ -533,6 +533,25 @@ export async function createWebServer(
     }
 
     const body = formBody(request);
+    if (parameters.id === "interjections") {
+      const json = request.headers.accept === "application/json";
+      let sets;
+      try {
+        sets = parseSets(JSON.parse(formString(body, "sets")));
+      } catch (error) {
+        const message = error instanceof SyntaxError ? "Refresh the editor before saving sets." :
+          error instanceof Error ? error.message : "Invalid interjection sets.";
+        if (json) return reply.code(400).send({ error: message });
+        return redirectWithMessage(reply, "/capabilities", "error", message, { selected: parameters.id });
+      }
+      database.updateCapability(withSets(
+        { ...existing, enabled: formString(body, "enabled") === "true" },
+        sets, formString(body, "replyPrefix").trim(),
+      ));
+      if (json) return { saved: true };
+      return redirectWithMessage(reply, "/capabilities", "saved",
+        "Interjection sets saved.", { selected: parameters.id });
+    }
     const accessMode = formString(body, "accessMode");
     if (!accessModes.includes(accessMode as (typeof accessModes)[number])) {
       return redirectWithMessage(
@@ -545,30 +564,6 @@ export async function createWebServer(
     }
 
     const capabilitySettings = { ...existing.settings };
-    if (parameters.id === "interjections") {
-      const rules = formString(body, "rules").trim();
-      const triggerOn = body.triggerOn === undefined
-        ? triggerDirection(existing.settings.triggerOn)
-        : formString(body, "triggerOn");
-      try {
-        if (!["disabled", "allowlist", "everyone"].includes(accessMode)) {
-          throw new Error("Choose a chat policy.");
-        }
-        if (!Object.hasOwn(triggerOptions, triggerOn)) {
-          throw new Error("Choose which messages trigger interjections.");
-        }
-        parseRules(rules);
-      } catch (error) {
-        return redirectWithMessage(
-          reply, "/capabilities", "error",
-          error instanceof Error ? error.message : "Invalid interjection rules.",
-          { selected: parameters.id },
-        );
-      }
-      capabilitySettings.triggerOn = triggerOn;
-      capabilitySettings.rules = rules;
-      capabilitySettings.replyPrefix = formString(body, "replyPrefix").trim() || interjectionPrefix;
-    }
     if (parameters.id === "voice-transcription") {
       capabilitySettings.language = formString(body, "language").trim();
       capabilitySettings.prompt = formString(body, "prompt").trim();

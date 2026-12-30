@@ -289,6 +289,7 @@ if (importer && picker) {
         addStickerDeleteButton(choice);
       }
       button.form.querySelector("[data-sticker-feedback]").textContent = "";
+      choice.disabled = document.querySelector("[data-set-editor]").hidden;
       choice.focus();
       nameInput.value = "";
       fileInput.value = "";
@@ -299,4 +300,183 @@ if (importer && picker) {
       button.disabled = false;
     }
   });
+}
+
+const setEditor = document.querySelector("[data-set-editor]");
+if (setEditor) {
+  const form = setEditor.closest("form");
+  const fields = form.elements;
+  const sets = JSON.parse(form.querySelector("[data-initial-sets]").value);
+  const list = form.querySelector("[data-set-list]");
+  const groups = [...form.querySelectorAll('[name="groupIds"]')];
+  const chats = [...fields.chatIds.options];
+  const known = new Set(chats.map((option) => option.value));
+  let index = 0;
+
+  function captureSet() {
+    const set = sets[index];
+    if (!set) return;
+    const manual = fields.manualChatIds.value
+      .split(/[\n,]/)
+      .map((id) => id.trim())
+      .filter(Boolean);
+    Object.assign(set, {
+      name: fields.setName.value.trim(),
+      enabled: fields.setEnabled.checked,
+      accessMode: fields.accessMode.value,
+      triggerOn: fields.triggerOn.value,
+      groupIds: groups.filter((box) => box.checked).map((box) => box.value),
+      directChatIds: [
+        ...new Set([
+          ...chats
+            .filter((option) => option.selected)
+            .map((option) => option.value),
+          ...manual,
+        ]),
+      ],
+      rules: fields.rules.value,
+      replyPrefix: fields.setPrefix.value,
+    });
+  }
+
+  function renderList() {
+    list.replaceChildren();
+    sets.forEach((set, position) => {
+      const row = document.createElement("button");
+      row.type = "button";
+      row.setAttribute("aria-pressed", String(position === index));
+      const title = document.createElement("strong");
+      title.textContent = position + 1 + ". " + (set.name || "Untitled");
+      const audience = document.createElement("small");
+      audience.textContent =
+        set.accessMode === "everyone"
+          ? "All chats"
+          : `${set.directChatIds.length} chats · ${set.groupIds.length} groups`;
+      const state = document.createElement("span");
+      state.textContent = set.enabled ? "Enabled" : "Disabled";
+      state.className = set.enabled ? "set-on" : "";
+      row.append(title, audience, state);
+      row.onclick = () => {
+        captureSet();
+        showSet(position);
+      };
+      list.append(row);
+    });
+  }
+
+  function showSet(position) {
+    index = position;
+    const set = sets[index];
+    renderList();
+    setEditor.hidden = !set;
+    picker.querySelectorAll("[data-sticker]").forEach((choice) => {
+      choice.disabled = !set;
+    });
+    if (!set) {
+      list.textContent = "No sets. Create one to start adding rules.";
+      return;
+    }
+    fields.setName.value = set.name;
+    fields.setEnabled.checked = set.enabled;
+    fields.accessMode.value = set.accessMode;
+    fields.triggerOn.value = set.triggerOn;
+    fields.setPrefix.value = set.replyPrefix;
+    fields.rules.value = set.rules;
+    groups.forEach((box) => {
+      box.checked = set.groupIds.includes(box.value);
+    });
+    chats.forEach((option) => {
+      option.selected = set.directChatIds.includes(option.value);
+    });
+    fields.manualChatIds.value = set.directChatIds
+      .filter((id) => !known.has(id))
+      .join("\n");
+    form.querySelector("[data-set-up]").disabled = index === 0;
+    form.querySelector("[data-set-down]").disabled = index === sets.length - 1;
+  }
+
+  function addSet(copy) {
+    captureSet();
+    const source = copy ? sets[index] : null;
+    const id = Array.from(crypto.getRandomValues(new Uint32Array(4))).join("-");
+    sets.push({
+      accessMode: "allowlist",
+      triggerOn: "incoming",
+      rules: "",
+      replyPrefix: "",
+      directChatIds: [],
+      groupIds: [],
+      ...source,
+      name: source ? source.name + " copy" : "New set",
+      id,
+      enabled: false,
+    });
+    showSet(sets.length - 1);
+    fields.setName.focus();
+    fields.setName.select();
+  }
+
+  function moveSet(delta) {
+    captureSet();
+    const [set] = sets.splice(index, 1);
+    sets.splice(index + delta, 0, set);
+    showSet(index + delta);
+  }
+
+  form.querySelector("[data-set-add]").onclick = () => addSet(false);
+  form.querySelector("[data-set-copy]").onclick = () => addSet(true);
+  form.querySelector("[data-set-up]").onclick = () => moveSet(-1);
+  form.querySelector("[data-set-down]").onclick = () => moveSet(1);
+  form.querySelector("[data-set-delete]").onclick = () => {
+    captureSet();
+    if (
+      !window.confirm(
+        `Delete set “${sets[index].name}” and its rules? Shared stickers will stay.`,
+      )
+    )
+      return;
+    sets.splice(index, 1);
+    showSet(Math.max(0, Math.min(index, sets.length - 1)));
+  };
+  setEditor.addEventListener("input", (event) => {
+    if (event.target === fields.rules || event.target === fields.setPrefix)
+      return;
+    captureSet();
+    renderList();
+  });
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    captureSet();
+    const error = form.querySelector("[data-set-error]");
+    const submit = form.querySelector("button[type=submit]");
+    const payload = new URLSearchParams({
+      csrf: fields.csrf.value,
+      enabled: String(fields.enabled.checked),
+      replyPrefix: fields.replyPrefix.value,
+      sets: JSON.stringify(sets),
+    });
+    submit.disabled = true;
+    error.hidden = true;
+    try {
+      const response = await fetch(form.action, {
+        method: "POST",
+        headers: { Accept: "application/json" },
+        body: payload,
+      });
+      const result = await response.json();
+      if (response.ok && result.saved) {
+        window.location.assign(
+          "/capabilities?selected=interjections&saved=Interjection+sets+saved",
+        );
+        return;
+      }
+      error.textContent = result.error || "Could not save your sets.";
+    } catch {
+      error.textContent =
+        "Could not save your sets. Check your connection and admin session.";
+    }
+    error.hidden = false;
+    submit.disabled = false;
+  });
+  showSet(0);
 }

@@ -3,6 +3,7 @@ import type { Logger } from "pino";
 import type { SettingsService } from "../config/settings.js";
 import type { OpenAiService } from "../openai/service.js";
 import type { MessistantDatabase } from "../persistence/database.js";
+import { serializeMessageId } from "../whatsapp/message-id.js";
 import type { NormalizedMessageEvent } from "../whatsapp/types.js";
 import { isCapabilityAuthorized } from "./access.js";
 import type { Capability } from "./types.js";
@@ -12,6 +13,8 @@ export class CapabilityDispatcher {
   static readonly maximumFutureSkewMs = 5 * 60 * 1000;
 
   readonly #queues = new Map<string, Promise<void>>();
+  // message_create also emits our own sends, including captionless stickers.
+  readonly #generated = new Set<string>();
   #lastPrunedAt = 0;
 
   constructor(
@@ -24,9 +27,12 @@ export class CapabilityDispatcher {
     for (const capability of capabilities) {
       database.ensureCapability(capability.defaults);
       const current = database.getCapability(capability.defaults.id);
-      const migrated =
-        current && capability.migrateConfiguration?.(current);
-      if (current && migrated && JSON.stringify(current) !== JSON.stringify(migrated)) {
+      const migrated = current && capability.migrateConfiguration?.(current);
+      if (
+        current &&
+        migrated &&
+        JSON.stringify(current) !== JSON.stringify(migrated)
+      ) {
         database.updateCapability(migrated);
       }
     }
@@ -76,23 +82,37 @@ export class CapabilityDispatcher {
   }
 
   async #dispatch(event: NormalizedMessageEvent): Promise<void> {
+    if (event.fromMe && this.#generated.delete(event.id)) return;
+    const send = event.sendMessage;
+    const remember = (message?: NormalizedMessageEvent["raw"]) => {
+      if (!message?.id) return;
+      const id = serializeMessageId(message, event.chatId);
+      this.#generated.add(id);
+      setTimeout(
+        () => this.#generated.delete(id),
+        CapabilityDispatcher.maximumExecutionAgeMs,
+      ).unref();
+    };
+    event = {
+      ...event,
+      sendMessage: async (...args) => {
+        const sent = await send(...args);
+        remember(sent);
+        return sent;
+      },
+    };
     for (const capability of this.capabilities) {
       if (!capability.matches(event)) {
         continue;
       }
 
-      const configuration = this.database.getCapability(
-        capability.defaults.id,
-      );
+      const configuration = this.database.getCapability(capability.defaults.id);
       const authorized = configuration
         ? capability.authorize
           ? capability.authorize(event, configuration, this.database)
           : isCapabilityAuthorized(configuration, event, this.database)
         : false;
-      if (
-        !configuration ||
-        !authorized
-      ) {
+      if (!configuration || !authorized) {
         continue;
       }
 
@@ -118,8 +138,10 @@ export class CapabilityDispatcher {
           "Capability execution failed",
         );
         try {
-          await event.raw.reply(
-            "Messistant hit a problem while handling that. Check the admin console.",
+          remember(
+            await event.raw.reply(
+              "Messistant hit a problem while handling that. Check the admin console.",
+            ),
           );
         } catch (replyError) {
           this.logger.warn(

@@ -1099,3 +1099,42 @@ textarea:focus {
   display: block;
   margin-top: 0.6rem;
 }
+
+.sets-heading, .set-actions {
+  display: flex;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+  align-items: center;
+  margin: 1rem 0;
+}
+.sets-heading { justify-content: space-between; }
+.sets-heading h3 { margin: 0; }
+[data-set-list] { display: grid; gap: 0.4rem; }
+[data-set-list] button {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.25rem 1rem;
+  text-align: left;
+  background: var(--panel-strong);
+  border: 1px solid var(--line);
+  padding: 0.75rem 1rem;
+  border-radius: 10px;
+  cursor: pointer;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+[data-set-list] button[aria-pressed=true] {
+  border-color: var(--sky);
+  background: rgba(115,183,228,0.12);
+}
+[data-set-list] span {
+  grid-area: 1 / 2 / 3;
+  align-self: center;
+  font-size: 0.82rem;
+  color: var(--muted);
+}
+[data-set-list] .set-on { color: var(--green); }
+[data-set-editor] { margin-top: 1rem; }
+.set-actions button:disabled { opacity: 0.45; cursor: default; }
+
+[data-set-error] { color: var(--red); }
